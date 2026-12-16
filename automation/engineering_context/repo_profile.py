@@ -345,6 +345,11 @@ def profile_repo(
     auth = any(key.lower() in {"@clerk/nextjs", "clerk", "next-auth", "@auth/core", "supabase", "@supabase/supabase-js"} or "auth" in key.lower() for key in dependencies)
     declared, declared_hash = _declared_snapshot(root, excluded_file=excluded_file)
     discovered_landmarks = discover_landmarks(markers, registry=landmark_registry)
+    # Match the original root filenames. Normalized landmark patterns also match accented decoys.
+    instructions = [name for name in ("AGENTS.override.md", "AGENTS.md")
+                    if name in markers and (root / name).is_file()]
+    if instructions:
+        discovered_landmarks["repository-instructions"] = instructions
     if pwa_paths:
         discovered_landmarks["pwa"] = sorted(set(discovered_landmarks.get("pwa", [])).union(pwa_paths))
 

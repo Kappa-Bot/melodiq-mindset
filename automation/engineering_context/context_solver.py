@@ -251,6 +251,8 @@ def build_repo_route(profile: dict, descriptor: TaskDescriptor, *, routes: dict 
     if descriptor.state.get("migration"):
         inspect.extend(["persistence-owner", "migrations"])
     landmarks = {**profile.get("detected", {}).get("landmarks", {}), **profile.get("declared", {}).get("landmarks", {})}
+    if not inspect and landmarks.get("repository-instructions"):
+        inspect.append("repository-instructions")
     inspect = list(dict.fromkeys(inspect))
     resolved = {label: landmarks.get(label, []) for label in inspect}
     unresolved = [{"label": label, "reason": "no-existing-path-found", "action": "inspect repository or declare a verified landmark"} for label in inspect if not resolved[label]]

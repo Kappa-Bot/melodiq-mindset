@@ -3,7 +3,7 @@ id: pol-agent-operating-model
 kind: policy
 status: active
 owner: engineering
-version: "0.14"
+version: "0.15"
 applies_to:
   - all-repositories
 sources:
@@ -21,7 +21,7 @@ sources:
   - src-modern-web-guidance
   - src-ponytail
   - src-supabase-branching
-last_verified: 2026-11-21
+last_verified: 2026-12-16
 review_due: 2027-02-18
 ---
 
@@ -102,9 +102,9 @@ Separate authority is still required wherever another Handbook rule or the task 
 
 Specialist persona, model and reasoning effort are independent decisions.
 
-Every spawn SHOULD set both model and reasoning effort explicitly when the harness supports them. Inspect native custom agent TOML precedence and the resolved runtime; custom-file model/effort settings can override a spawn request. Do not rely on controller inheritance or assume that unavailable model IDs silently work.
+Apply the explicit model and reasoning effort requirements in [Agent Runtime Routing](../standards/agent-runtime-routing.md#explicit-and-effective-configuration) whenever the harness supports them. Inspect native custom agent TOML precedence and the resolved runtime. A controller preference applies only within the initiative that requested it.
 
-Revision 2.1 prefers `gpt-6.2-sol`/`high` for substantive normal engineering, `xhigh` for complex integration and `gpt-6.2-astra`/`xhigh` for demanding architecture/security/data work. `gpt-6.1-terra`/`high` suits bounded strongly verifiable tasks, lookup and visual/browser work when supported. If unavailable, use observed supported `gpt-6.2-sol`/`high`; `gpt-6.1-sol`/`high` is a documented compatibility fallback if newer Sol is unavailable. GPT-6 Luna is prohibited for active selection and fallback. `max` remains evidence-gated, not a universal setting.
+Use the Standard's task matrix for workers, unavailable models and included fallbacks. GPT-6 Luna is prohibited for active selection and fallback. `max` remains evidence-gated.
 
 Spend reasoning tokens where they improve **verified acceptance** and preserve all required review. Additional monetary charges, paid model tiers, unapproved provider services and GitHub Actions remain outside authorization. Model availability and included entitlement must be checked in the actual Codex client.
 

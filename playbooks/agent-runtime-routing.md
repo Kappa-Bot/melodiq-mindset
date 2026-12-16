@@ -3,7 +3,7 @@ id: pb-agent-runtime-routing
 kind: playbook
 status: active
 owner: engineering
-version: "2.8"
+version: "2.9"
 applies_to:
   - all-repositories
   - codex
@@ -27,7 +27,7 @@ sources:
   - src-openai-responses-multi-agent
   - src-openai-agents-api-multi-agent
   - src-agency-agents
-last_verified: 2026-11-18
+last_verified: 2026-12-16
 review_due: 2027-02-18
 supersedes:
   - pb-owner-authorized-role-pod-execution
@@ -111,7 +111,21 @@ Classify uncertainty, dependency breadth, impact, verification strength and cont
 
 ## 4. Route model and effort explicitly
 
-Use the Standard's revision 2.1 task matrix. Ordinary substantial engineering and review start at **Sol 6.2/high**; complex integration at Sol/xhigh; difficult architecture/security/data reviews at Astra/xhigh; Terra/high handles bounded, strongly verifiable work, lookup and visual/browser interaction where supported. `max` requires a concrete evidenced reason. `ultra` is not automatically a CLI-compatible effort and `/caveman Ultra` is a separate optional method.
+Use the [current task matrix](../standards/agent-runtime-routing.md#task-aware-model-and-reasoning-selection) for each worker. Keep the optional `/caveman Ultra` method separate from the client's reasoning level.
+
+### Verify the controller and mode
+
+For a long-running assignment, read the current thread's model and effort, the app or CLI version, offered combinations and remaining included usage. Compare them with the requested controller and inherited defaults. Apply the [controller conditions](../standards/agent-runtime-routing.md#controller-selection-and-delegated-work) before interpreting a model as available.
+
+| Observation | Decision |
+| --- | --- |
+| The owner prefers Astra 6.3 for this initiative. The thread reports Ultra and the local default says max. | Record the thread as Ultra and the default as max. Preserve the configuration. |
+| Desktop offers Persistent and a different CLI lists only fixed efforts. | Keep that CLI on an observed included pair. Record which surface advertised each mode. |
+| A custom profile changes only the model and the inherited effort is unsupported. | Resolve both values against the effective client before dispatch. Stop that dispatch if no permitted pair exists. |
+| An assignment allows six independent fronts and the client permits two concurrent workers. | Run at most two at once, reserve disjoint paths and use successive waves. Keep the implementation author out of the independent review slot. |
+| The user asks for an explanation of how agents work. | Answer directly. Reading a route or naming a model supplies no delegation authority. |
+
+For a Spanish lookup, try `search --root . --query "modelo y esfuerzo heredado en Codex"`. Check the returned owner, version, scope and review date against the linked Standard. A review date calls for verification. The document lifecycle determines whether it is active.
 
 Set model **and** effort on every supported spawn. Inspect native custom-file precedence, resolved agent type, custom skills/capabilities, real model support and resumption before relying on that pair. Record unsupported/unobserved values honestly; a requested setting is not effective-runtime evidence.
 
