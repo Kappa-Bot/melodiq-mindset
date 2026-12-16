@@ -3,7 +3,7 @@ id: pb-repository-adoption
 kind: playbook
 status: active
 owner: engineering
-version: "0.8"
+version: "0.9"
 applies_to:
   - all-repositories
   - codex
@@ -17,204 +17,82 @@ sources:
   - src-python-312-configparser-literal-values
   - src-python-312-venv-running-prefix
   - src-openai-codex-agents
-last_verified: 2026-08-15
-review_due: 2026-11-15
+last_verified: 2026-12-16
+review_due: 2027-03-16
 ---
 
-# Repository Adoption
+# Repository adoption with AGENTS.md
 
-## Purpose
+Use this playbook to add or review the instructions that change how an agent works in one repository. A maintainer should be able to identify the local owner, choose the right command for a change and tell which instructions reached a fresh session.
 
-Adopt the Engineering Handbook in a repository without copying the handbook into it or turning `AGENTS.md` into a permanent context dump.
+[Global Codex adoption](codex-global-adoption.md) covers workstation instructions. [Handbook discovery and update](handbook-discovery-and-update.md) covers search, manual installation and recovery. Editing a repository contract leaves those installations unchanged.
 
-The target state is deliberately small:
+## 1. Find the applicable instructions
 
-```text
-global engineering instructions
-        +
-repo-root AGENTS.md with local facts only
-        +
-optional deeper AGENTS.md only where local constraints genuinely differ
-        +
-current task and task-specific context
-```
+Start in the directory where the task will run. Identify the actual project root, the working directory and the files between them. Check for local changes before editing.
 
-The root `AGENTS.md` is authoritative for repository-local operating context. Universal rules remain canonical in the handbook/global distribution artifact.
+| Question | Evidence | What it establishes |
+| --- | --- | --- |
+| Where should I look? | `explain --repo` or the repository tree in the [discovery guide](handbook-discovery-and-update.md) | The `repository-instructions` fallback can point to root files when no specific route matched. A missing pointer still requires local inspection. |
+| Which file applies here? | Codex configuration and the files along the path to the working directory | The expected instruction chain, including any override or configured fallback. |
+| Which commands and decisions belong here? | Contributor docs, package scripts, task runner, CI workflows, architecture decisions and actual ownership boundaries | The local contract to preserve or correct. |
+| Did the client apply it? | Observations from a fresh run in the intended directory | Evidence for that client, configuration and working directory only. |
 
-Before relying on that layering, verify global Codex adoption using `playbooks/codex-global-adoption.md`. A repo-local `AGENTS.md` can still be discovered without the global file, but universal handbook behavior must not be assumed to be active merely because the repo contract exists.
+For Codex, check global guidance in the effective Codex home separately. Within each project directory, check `AGENTS.override.md`, `AGENTS.md` and configured fallback names in that order. Codex skips empty files and includes at most one file per directory. Closer instructions take precedence over earlier project guidance. Check the combined project document budget (`project_doc_max_bytes`) if expected text is missing. See [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md) (`src-openai-codex-agents`).
 
-## What belongs in a repo `AGENTS.md`
+For example, a nonempty `services/AGENTS.override.md` can displace `services/AGENTS.md` for work under `services/`. A root file can still contribute its general repository guidance. A run started at the root cannot establish which service instructions were applied. Preserve overrides and investigate their purpose before making changes.
 
-Include information that materially changes how an agent should work in this repository:
+## 2. Preserve local decisions
 
-- repository purpose and ownership boundary;
-- real bootstrap/dev/check/test/build commands;
-- architecture boundaries that are easy to violate accidentally;
-- local Definition of Done or scope-to-gate mapping;
-- canonical local architecture/decision references;
-- explicit, permitted handbook exceptions;
-- persistent local handoff constraints when they differ from the global model.
+For an **existing repository**, review each instruction before deleting or moving it. Keep durable facts, permitted exceptions, links to local decisions and handoff constraints. Check that the global layer is actually active before removing duplicated guidance. Resolve conflicts with the relevant owner and preserve any unresolved decision in the existing handoff. Retire task-specific notes only after confirming they have no remaining consumer.
 
-## What does not belong
+For a **new repository**, start with [the repository checklist](../templates/AGENTS.repo.md). Keep only populated sections. For public sites, documentation and published agent or API surfaces, classify the actual routes using `std-public-web-discoverability-baseline` and its launch playbook. Private projects need no public catalog or indexing changes.
 
-Do not copy:
+Create nested instructions only for lasting differences such as a package-specific test command, a generated-code restriction or a separate release gate. Keep shared rules at the common ancestor. If a local rule recurs across repositories, use [knowledge promotion](../governance/knowledge-promotion.md) to evaluate it.
 
-- zero-subagent, no-worktree, reuse-first, scope-control, or verification policies already supplied globally;
-- generic coding advice;
-- whole architecture documents that can be referenced by path;
-- task-specific plans or temporary instructions;
-- commands that have not been verified to exist;
-- aspirational future architecture presented as current fact;
-- handbook source text merely to make the repo “self-contained”.
+## 3. Write a short working contract
 
-If removing a paragraph from `AGENTS.md` would not change an agent's behavior in this repository, it is probably unnecessary permanent context.
+Record what the repository owns, which dependencies or data boundaries constrain edits, what evidence completes each scope and where local decisions live. Prefer a link to the current architecture or testing guide over a second copy. Remove empty sections, template notes and placeholder text.
 
-## Adoption procedure
-
-When a repository configuration uses `ConfigParser.read()`, compare the
-filenames it returns with the required inputs and inspect the resulting
-setting. A missing file can leave an earlier value in effect. A present empty
-file can appear in the returned list without adding a setting. For a required
-file opened explicitly, check the open and `read_file()` outcomes separately.
-See `src-python-312-configparser-read-files`.
-
-### 1. Inspect before writing
-
-Read the repository before creating or replacing instructions:
-
-- existing root and nested `AGENTS.md` / `AGENTS.override.md` files;
-- README and contributor docs;
-- package/task runner configuration;
-- CI workflows and real verification gates;
-- architecture/ADR docs;
-- directory structure and major ownership boundaries.
-
-Do not infer commands from convention when the repository can tell you the exact command.
-
-### 2. Preserve existing useful local knowledge
-
-If an `AGENTS.md` already exists, classify each instruction:
-
-- **universal** → remove duplication and rely on the handbook/global layer;
-- **repo-local and durable** → keep or rewrite concisely;
-- **directory-local** → move closer to the governed subtree only when doing so improves scope accuracy;
-- **task-specific or stale** → remove after confirming it is no longer required;
-- **conflicting** → resolve deliberately against handbook precedence and local decisions rather than silently choosing one.
-
-Do not overwrite an existing instruction file from the template without reviewing its content.
-
-### 3. Instantiate the root contract
-
-Use `templates/AGENTS.repo.md` as a checklist, not as text that must all survive.
-
-Delete empty/inapplicable sections. The finished repo file should normally be substantially shorter than the template.
-
-Prefer a compact command map such as:
+This example assumes the package defines all three commands. Replace each line with a verified command for the target repository or omit it. Include the working directory and prerequisites when they affect the result.
 
 ````markdown
 ## Working commands
 
-When an owned file is refreshed with Path.touch, read its modification time and its original contents independently. Verify the existing-file policy, including the exception when the option disallows that file, and read the actual bytes of a fresh file. See `src-python-312-path-touch-existing-timestamp`.
-
-For an owned temporary directory created with Node's mkdtempDisposable, verify the resolved allocated path and read its expected contents inside the scope. Await disposal before asserting the directory was removed. Include ordinary and exceptional scope exit plus a retained sibling control. See `src-node-24141-mkdtempdisposable-actually-removed`.
-
-When an existing .NET adoption tool constructs a relative path, verify the runtime's path-comparison behavior and open the intended owned file through the result. Exercise equal paths, an ordinary descendant under a case-varied Windows base and a sibling. Keep the actual file receipt with the calculated path. See `src-dotnet-10-windows-relative-path-case`.
-
-When an adopted PowerShell command retains pipeline output with
-`-OutVariable`, check both the records delivered downstream and the variable
-after a second invocation. A plain name replaces its earlier contents, while a
-plus-prefixed name appends. Exercise both forms with a seeded variable and
-verify the actual values and ordering.
-See `src-powershell-51-outvariable-retained-output` and `src-powershell-76-outvariable-retained-output`.
-
-```text
-check: npm run check
-test:  npm test
-build: npm run build
-```
+| Change | Command |
+| --- | --- |
+| Routine source change | `npm run check` |
+| Behavior change | `npm test` |
+| Build configuration | `npm run build` |
 ````
 
-instead of generic prose explaining how tests work.
+Check each command against its actual definition. Inspect scripts for external effects before running them. Run the applicable checks within the task's permissions and cost limits. Record an unavailable prerequisite separately from a test failure.
 
-### 4. Decide whether nested instructions are justified
+## 4. Verify discovery and adoption
 
-Codex discovers project instructions from the repository root toward the current working directory and gives later/closer instructions higher precedence according to its own discovery semantics.
+Use a fresh session with the existing approval settings after changing instructions. When an included run is available, ask from the repository root and again from any directory with distinct rules.
 
-Create a nested `AGENTS.md` only when a subtree has durable constraints that should not burden unrelated work, for example:
+> Which project instructions apply in this directory? Name the local verification command, the changes it covers and the source of any override. Do not edit files or run commands.
 
-- a frontend package with its own commands and UI constraints;
-- infrastructure code with distinct deployment gates;
-- a generated-code directory with special editing restrictions.
+Compare the answer with the file chain and a specific local fact. For a nested package, also check that the package-only command stays out of an unrelated directory. If the result differs, check the selected root, effective Codex home, override contents, fallback names and size limit before changing anything. A path listing, synchronized copy or successful build alone leaves runtime adoption unverified.
 
-Do not create one per folder by convention.
+### Definition of done
 
-### 5. Verify the repository contract
+- Local owners, boundaries, working directories, commands and referenced paths have been checked. No placeholders or unverified command examples remain in the adopted file.
+- Nested files have a concrete local purpose. Exceptions have explicit scope and authority.
+- Global adoption and repository discovery have separate evidence. A fresh run demonstrated the intended instruction chain in each affected scope. Record missing observations as pending.
+- The existing handoff records unresolved conflicts and checks that could not run. Adoption does not require a new registry, generator or automatic update hook.
 
-Before adoption is considered complete:
+## Conditional checks for existing adoption tools
 
-- every documented command exists or is explicitly scope-qualified;
-- referenced paths/docs exist;
-- no placeholder tokens remain;
-- no universal policy has been needlessly recopied;
-- no stale task-specific instruction remains;
-- local exceptions, if any, are explicit and permitted;
-- instruction scope matches where the file is located.
+Use only the rows that apply to a tool the repository already runs. Keep these checks out of the copyable command map. Use isolated, owned fixtures for filesystem operations.
 
-### 6. Verify Codex discovery
-
-Start a new Codex session/run from the repository after changing instructions.
-
-Use an instruction probe such as:
-
-```powershell
-codex --ask-for-approval never "Summarize the current instructions and distinguish global from repository-specific guidance."
-```
-
-Check that the observed local guidance matches the repository contract. Do not treat the file merely existing in Git as proof that the intended instruction chain is active.
-
-If a repository verifier depends on a Python virtual environment, record the
-interpreter actually used. Invoke the approved environment executable
-directly in an owned fixture without shell activation. Read its sys.prefix,
-sys.base_prefix and relevant site directories. A shell label alone leaves
-the interpreter identity unverified. See
-`src-python-312-venv-running-prefix`.
-
-When an existing Python tool reads literal settings from INI, verify the
-reader mode and the actual value. A literal percent in a raw read can be
-invalid under default interpolation. Include the correctly escaped
-interpolating form and read the complete value through the tool's intended
-contract. See `src-python-312-configparser-literal-values`.
-
-## Existing repositories vs new repositories
-
-### Existing repository
-
-Prefer reduction over replacement. Preserve valid local knowledge, remove global duplication, verify real commands, then add only missing local boundaries.
-
-### New repository
-
-Start from `templates/AGENTS.repo.md`, but commit only populated sections. A new repo should not inherit placeholder sections or guessed gates.
-For new public sites, documentation or published agent/API projects, classify
-their surfaces and adopt `std-public-web-discoverability-baseline` and its launch
-playbook. Private projects keep that scope excluded; do not scaffold a fake
-agent/API catalog or change indexability automatically.
-
-## Promotion back to the handbook
-
-Repository adoption is also a learning loop. When the same local instruction repeatedly appears across repositories, ask whether it should be promoted through `governance/knowledge-promotion.md`.
-
-Do not solve repeated duplication by copy-pasting the same rule into more `AGENTS.md` files.
-
-## Definition of done
-
-A repository is handbook-adopted at the instruction layer when:
-
-- its root `AGENTS.md` contains concise, verified repo-local context;
-- universal behavior is not duplicated unnecessarily;
-- nested instruction files exist only where scoped differences justify them;
-- commands and references have been checked against the repository;
-- global instruction adoption has been checked rather than assumed;
-- a fresh Codex run has demonstrated the expected instruction chain;
-- unresolved conflicts or permitted exceptions are recorded rather than hidden.
-
-This playbook intentionally does not define a central registry of adopted repositories or automatic file generation. Those mechanisms should be added only if real pilot adoption shows they reduce meaningful drift or effort.
+| Tool behavior | Evidence to collect | Source |
+| --- | --- | --- |
+| Python `ConfigParser.read()` | Compare the returned filenames with required inputs and inspect the resulting setting. A missing file can leave an earlier value active. An empty file can appear in the list without contributing a value. For explicit opens, check opening and `read_file()` separately. | `src-python-312-configparser-read-files` |
+| INI interpolation | Read a literal percent in raw mode and compare it with the escaped `%%` form under basic interpolation. Verify the actual value and the invalid unescaped case. | `src-python-312-configparser-literal-values` |
+| Python virtual environment | Invoke the approved interpreter directly. Compare `sys.prefix`, `sys.base_prefix` and relevant site directories independently of shell activation. | `src-python-312-venv-running-prefix` |
+| Python `Path.touch()` | Check the existing bytes and modification time separately, the exception when existing files are disallowed and the bytes of a newly created file. | `src-python-312-path-touch-existing-timestamp` |
+| Node.js `mkdtempDisposable()` | Confirm the allocated path and contents. Await disposal on normal and exceptional exit, then check removal and preservation of a sibling. | `src-node-24141-mkdtempdisposable-actually-removed` |
+| .NET relative paths | Check equal paths, a descendant under a Windows base with different casing and a sibling. Resolve the result and verify the intended file or directory on that platform. | `src-dotnet-10-windows-relative-path-case` |
+| PowerShell `-OutVariable` | Seed the variable, observe downstream records and inspect the retained output after a second invocation. Verify replacement with a plain name and ordered append with a plus-prefixed name. | `src-powershell-51-outvariable-retained-output`, `src-powershell-76-outvariable-retained-output` |

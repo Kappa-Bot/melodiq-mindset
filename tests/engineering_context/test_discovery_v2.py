@@ -514,6 +514,47 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 self.assertEqual("supabase-database-branch-creation" in descriptor.archetypes, expected)
 
 class KnowledgeDiscoveryTests(unittest.TestCase):
+    def test_taxonomy_topics_without_aliases_project_like_an_empty_list_in_memory(self):
+        from automation.engineering_context.discovery import build_discovery
+        from automation.engineering_context.memory_sources import mindset_projections
+
+        index = build_discovery(ROOT)
+        topic = next(t for t in index["topics"] if t["artifacts"])
+        timestamp = "2026-12-16T00:00:00Z"
+        topic["aliases"] = []
+        explicit = mindset_projections(index, observed=timestamp, effective=timestamp)
+        del topic["aliases"]
+        self.assertEqual(mindset_projections(index, observed=timestamp, effective=timestamp), explicit)
+
+    def test_repository_adoption_search_separates_local_instructions_from_other_adoption(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pb-repository-adoption"
+        for task in ("adoptar el handbook en un repositorio existente", "cómo adoptar el manual en este repositorio",
+                     "crear AGENTS.md del repositorio", "instrucciones locales de AGENTS.md en un repositorio",
+                     "repository adoption of the engineering handbook", "adopt the handbook in an existing repository",
+                     "write a repository AGENTS.md", "verify nested AGENTS.md instructions",
+                     "adoptar el handbook en el repo", "crear AGENTS.md para mi repo",
+                     "how to adopt the handbook in a repo", "write a repo AGENTS.md"):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, limit=1)[0]["id"], owner)
+        for task, expected in (
+            ("actualizar el handbook desde este repositorio", "pb-handbook-discovery-and-update"),
+            ("manual handbook update", "pb-handbook-discovery-and-update"),
+            ("instalar AGENTS.md global de Codex", "pb-codex-global-adoption"),
+            ("how do I update the global AGENTS.md in Codex", "pb-codex-global-adoption"),
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, limit=1)[0]["id"], expected)
+        for task in ("actualizar la instalación global de Codex", "Codex global AGENTS.md installation",
+                     "configurar agentes personalizados en Codex",
+                     "custom agents TOML configuration", "adopción comercial de un producto",
+                     "customer product adoption", "adopt a dependency in an existing repository",
+                     "adoptar una librería en el repositorio"):
+            with self.subTest(task=task):
+                self.assertNotIn(owner, [hit["id"] for hit in search(index, task, limit=1)])
+
     def test_scoped_model_questions_find_the_current_standard_and_its_limits(self):
         from automation.engineering_context.discovery import build_discovery, search
         from automation.engineering_context.memory_sources import mindset_projections
