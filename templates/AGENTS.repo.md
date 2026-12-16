@@ -1,8 +1,8 @@
 # <Repository Name> — Repository Instructions
 
-This file contains **repo-specific** instructions for agents working in this repository.
-
-Do not copy universal handbook policies into this file. The global agent configuration and handbook remain canonical for cross-repository behavior. This file should add only the context that is true specifically here.
+<!-- Use playbooks/repository-adoption.md in the Handbook to verify the effective
+     instructions before editing. Remove template notes and unused sections.
+     Keep local facts here and package-specific guidance in its own scope. -->
 
 ## Repository purpose
 
@@ -20,7 +20,8 @@ Remove this section if the repository has no meaningful local boundary beyond wh
 
 ## Working commands
 
-List commands that actually exist and that an agent should prefer for normal work.
+<!-- Verify each command against its definition. Specify its working directory,
+     prerequisites and applicable scope. Remove every unverified example. -->
 
 ```text
 bootstrap: <command>
@@ -29,10 +30,6 @@ check:     <command>
 test:      <command>
 build:     <command>
 ```
-
-Delete inapplicable lines. A committed `AGENTS.md` MUST NOT contain invented placeholder commands.
-
-If checks are scope-dependent, state the mapping instead of pretending every change needs every command.
 
 ## Local Definition of Done
 
@@ -54,13 +51,6 @@ If the repository already has a canonical contributor/testing document, referenc
 - <Any explicitly permitted handbook exception and its exact scope>
 
 Remove this section when there are no material local decisions to surface.
-
-## Context loading
-
-- Load specialized handbook policies, standards, patterns, playbooks, references, or skills only when the task requires them.
-- Add nested `AGENTS.md` files only for directories with genuinely different local instructions.
-- Keep instructions close to the code they govern; do not move package-specific detail into the root file merely to centralize it.
-- Prefer references to canonical repo docs over duplicated prose.
 
 ## Handoff notes
 

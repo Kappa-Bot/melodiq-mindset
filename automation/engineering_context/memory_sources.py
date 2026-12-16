@@ -79,7 +79,7 @@ def mindset_projections(index: dict, *, observed: str, effective: str) -> list[P
     aliases = defaultdict(list)
     for topic in index["topics"]:
         for artifact in topic["artifacts"]:
-            aliases[artifact].extend(topic["aliases"])
+            aliases[artifact].extend(topic.get("aliases", []))
     facts = defaultdict(list)
     for edge in index["edges"]:
         source = graph[edge["from"]]

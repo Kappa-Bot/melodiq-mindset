@@ -3987,7 +3987,7 @@ sources:
     canonical_language: en
     applies_to: [powershell, verification]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -4000,7 +4000,7 @@ sources:
     canonical_language: en
     applies_to: [powershell, verification]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -4970,7 +4970,7 @@ sources:
     canonical_language: en
     applies_to: [python, verification]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -4983,7 +4983,7 @@ sources:
     canonical_language: en
     applies_to: [python, config, local-adoption]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -4996,7 +4996,7 @@ sources:
     canonical_language: en
     applies_to: [python, local-adoption, virtual-environments]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -5126,7 +5126,7 @@ sources:
     canonical_language: en
     applies_to: [codex, agent-configuration]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-03-01
     volatility: high
     reuse: synthesize-and-link
@@ -5776,7 +5776,7 @@ sources:
     canonical_language: en
     applies_to: [repository-adoption, pathlib]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -6960,7 +6960,7 @@ sources:
     canonical_language: en
     applies_to: [repository-adoption, tooling]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
@@ -11260,7 +11260,7 @@ sources:
     canonical_language: en
     applies_to: [dotnet, windows, path-receipts]
     status: active
-    last_verified: 2026-12-01
+    last_verified: 2026-12-16
     review_due: 2027-06-01
     volatility: low
     reuse: synthesize-and-link
