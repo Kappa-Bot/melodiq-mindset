@@ -128,6 +128,25 @@ class DynamicAgentRuntimeRoutingTests(unittest.TestCase):
         self.assertTrue(config["inspect_custom_agent_file_before_spawn"])
         self.assertTrue(config["client_and_allowlist_specific"])
 
+    def test_requested_controller_keeps_worker_selection_and_permissions_separate(self) -> None:
+        routing = self.profile["model_routing"]
+        controller = routing["controller_selection"]
+        self.assertEqual(routing["current_tiers"][controller["candidate_tier"]], "gpt-6.3-astra")
+        for condition in ("requires_owner_preference_for_initiative", "requires_controller_surface_support",
+                          "requires_included_usage", "verify_running_thread"):
+            self.assertIs(controller[condition], True)
+        self.assertIs(controller["grants_delegation"], False)
+        self.assertIs(controller["changes_worker_defaults"], False)
+        self.assertEqual(controller["unavailable"], "retain_qualified_included_controller_or_hold")
+        self.assertEqual(self.profile["topology"]["routine_max_concurrent_workers"], 2)
+        self.assertNotIn("gpt-6.3-astra", {route.get("model") for route in routing["routes"]})
+        for mode in ("ultra", "persistent"):
+            self.assertIn("client-specific", self.profile["effort_routing"][mode])
+            self.assertNotIn(mode, self.profile["economy"]["routine_efforts"])
+        self.assertIn("gpt-6.3-astra", self.standard)
+        for document in (self.global_agents, self.router, self.playbook):
+            self.assertIn("Astra 6.3", document)
+
     def test_dispatch_routes_are_valid_for_the_advertised_models(self) -> None:
         valid_efforts = {"low", "medium", "high", "xhigh", "max"}
         model_ids = {"gpt-6.1-terra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra"}

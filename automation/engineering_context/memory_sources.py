@@ -99,6 +99,10 @@ def mindset_projections(index: dict, *, observed: str, effective: str) -> list[P
         if doc:
             keys = sorted(doc["terms"], key=lambda word: (-doc["terms"][word], word))[:96]
             note = f'{doc["status"]}. {doc["excerpt"]}'
+            if doc.get("version") and doc.get("owner") and doc.get("review_due"):
+                scope = ", ".join(doc["applies_to"])
+                note = (f'{doc["status"]}. {doc["owner"]} v{doc["version"]}. '
+                        f'Review due {doc["review_due"]}. Applies to {scope}. {doc["excerpt"]}')
             if doc["source_hash"]:
                 location += "@" + doc["source_hash"]
         else:

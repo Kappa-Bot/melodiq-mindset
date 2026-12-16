@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import re
 import stat
-import string
 import sys
 import tempfile
 
@@ -423,7 +422,22 @@ def cmd_explain(args) -> int:
 
 
 def _is_blocked_model(value: object) -> bool:
-    return isinstance(value, str) and value.strip(string.whitespace).casefold() == "gpt-6-luna"
+    return isinstance(value, str) and value.strip().casefold() == "gpt-6-luna"
+
+
+def _validate_controller_selection(choices: dict, tiers: dict) -> None:
+    controller = choices.get("controller_selection")
+    if "controller_selection" in choices or "scoped_controller" in tiers:
+        required = ("requires_owner_preference_for_initiative", "requires_controller_surface_support",
+                    "requires_included_usage", "verify_running_thread")
+        if (not isinstance(controller, dict)
+                or controller.get("candidate_tier") != "scoped_controller"
+                or "scoped_controller" not in tiers
+                or any(controller.get(key) is not True for key in required)
+                or controller.get("changes_worker_defaults") is not False
+                or controller.get("grants_delegation") is not False
+                or controller.get("unavailable") != "retain_qualified_included_controller_or_hold"):
+            raise ValueError("invalid scoped controller selection")
 
 
 def cmd_doctor(args) -> int:
@@ -457,6 +471,21 @@ def cmd_doctor(args) -> int:
         for tier, model in tiers.items():
             if not isinstance(model, str) or not model.strip():
                 raise ValueError(f"agent-runtime-routing.v1.json: model_routing.current_tiers[{tier!r}] must be a nonblank string")
+        _validate_controller_selection(model_routing, tiers)
+        for section, key in (("cheap_implementer", "current_preferred_model"), ("spawn_configuration", "backstop_model")):
+            if section not in runtime:
+                continue
+            config = runtime[section]
+            model = config.get(key) if isinstance(config, dict) else None
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError(f"agent-runtime-routing.v1.json: {section}.{key} must be a nonblank string")
+            if _is_blocked_model(model):
+                problems.append(f"blocked model remains in {section}.{key}")
+        fallbacks = model_routing.get("fallback_models", [])
+        if not isinstance(fallbacks, list) or not all(isinstance(model, str) and model.strip() for model in fallbacks):
+            raise ValueError("agent-runtime-routing.v1.json: model_routing.fallback_models must be an array of nonblank strings")
+        if any(_is_blocked_model(model) for model in fallbacks):
+            problems.append("blocked model remains in model_routing.fallback_models")
         if args.repo:
             registries = _checked_routing_registries(index, ("landmarks.v1.json",))
             profile = profile_repo(args.repo, landmark_registry=registries["landmarks.v1.json"])

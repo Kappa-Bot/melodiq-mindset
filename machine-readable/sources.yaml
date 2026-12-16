@@ -4871,6 +4871,45 @@ sources:
     volatility: high
     reuse: synthesize-and-link
 
+  - id: src-openai-codex-long-running-work
+    title: "OpenAI - Long-running work in Codex"
+    tier: A
+    kind: official-documentation
+    url: https://learn.chatgpt.com/docs/long-running-work?surface=app
+    canonical_language: en
+    applies_to: [codex, agent-model-routing, persistent-mode]
+    status: active
+    last_verified: 2026-12-16
+    review_due: 2027-01-16
+    volatility: high
+    reuse: synthesize-and-link
+
+  - id: src-openai-astra-63
+    title: "OpenAI - GPT-6.3 Astra in ChatGPT, Codex and the API"
+    tier: A
+    kind: official-documentation
+    url: https://learn.chatgpt.com/docs/whats-new/gpt-63-astra
+    canonical_language: en
+    applies_to: [codex, agent-model-routing]
+    status: active
+    last_verified: 2026-12-16
+    review_due: 2027-01-16
+    volatility: high
+    reuse: synthesize-and-link
+
+  - id: src-openai-responses-persistent-reasoning
+    title: "OpenAI Responses API - Persistent reasoning"
+    tier: A
+    kind: official-documentation
+    url: https://developers.openai.com/api/docs/guides/persistent-reasoning
+    canonical_language: en
+    applies_to: [responses-api, reasoning-effort]
+    status: active
+    last_verified: 2026-12-16
+    review_due: 2027-01-16
+    volatility: high
+    reuse: synthesize-and-link
+
   - id: src-openai-codex-subagents
     title: "OpenAI Codex - Subagents, native custom agents and model/effort precedence"
     tier: A
@@ -4879,8 +4918,8 @@ sources:
     canonical_language: en
     applies_to: [codex, multi-agent-execution, agent-invocation, custom-agent-configuration]
     status: active
-    last_verified: 2026-11-18
-    review_due: 2026-12-18
+    last_verified: 2026-12-16
+    review_due: 2027-01-16
     volatility: high
     reuse: synthesize-and-link
 
@@ -4905,8 +4944,8 @@ sources:
     canonical_language: en
     applies_to: [codex, config-toml, agent-model-routing, reasoning-effort]
     status: active
-    last_verified: 2026-11-18
-    review_due: 2026-12-18
+    last_verified: 2026-12-16
+    review_due: 2027-01-16
     volatility: high
     reuse: synthesize-and-link
 

@@ -2,8 +2,8 @@
   "schema": "agent-runtime-routing/v1",
   "profile": "DYNAMIC_AGENCY_AGENT_ROUTING",
   "status": "active",
-  "policy_revision": "2.1",
-  "policy_date": "2026-11-18",
+  "policy_revision": "2.2",
+  "policy_date": "2026-12-16",
   "objective": {
     "primary": "maximize_verified_quality_and_completion_within_authorized_limits",
     "quality_floor": "handbook_and_repo_acceptance_must_still_pass",
@@ -74,7 +74,18 @@
       "visual": "gpt-6.1-terra",
       "compatible_sol": "gpt-6.1-sol",
       "balanced": "gpt-6.2-sol",
-      "frontier": "gpt-6.2-astra"
+      "frontier": "gpt-6.2-astra",
+      "scoped_controller": "gpt-6.3-astra"
+    },
+    "controller_selection": {
+      "candidate_tier": "scoped_controller",
+      "requires_owner_preference_for_initiative": true,
+      "requires_controller_surface_support": true,
+      "requires_included_usage": true,
+      "verify_running_thread": true,
+      "changes_worker_defaults": false,
+      "grants_delegation": false,
+      "unavailable": "retain_qualified_included_controller_or_hold"
     },
     "routes": [
       {"case": "mechanical_or_lookup", "model": "gpt-6.1-terra", "effort": "high"},
@@ -99,7 +110,9 @@
     "medium": "frozen or well-specified implementation with strong checks",
     "high": "default for substantive engineering, research and model review",
     "xhigh": "complex integration, high-impact architecture, security review, tricky data or concurrency",
-    "max": "explicit eval-gated exception only"
+    "max": "explicit eval-gated exception only",
+    "ultra": "client-specific intensive work within the existing delegation gate and concurrency limit",
+    "persistent": "client-specific sustained work on one task, separate from scheduling and fixed effort"
   },
   "spawn_configuration": {
     "explicit_model_required_when_supported": true,

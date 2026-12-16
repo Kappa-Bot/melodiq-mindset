@@ -3,7 +3,7 @@ id: std-agent-runtime-routing
 kind: standard
 status: active
 owner: engineering
-version: "2.4"
+version: "2.5"
 applies_to:
   - all-repositories
   - codex
@@ -20,10 +20,13 @@ sources:
   - src-openai-model-selection
   - src-openai-codex-subagents
   - src-openai-codex-config-reference
+  - src-openai-astra-63
+  - src-openai-codex-long-running-work
+  - src-openai-responses-persistent-reasoning
   - src-openai-responses-multi-agent
   - src-openai-agents-api-multi-agent
   - src-agency-agents
-last_verified: 2026-11-18
+last_verified: 2026-12-16
 review_due: 2027-02-18
 supersedes:
   - std-owner-authorized-role-pods
@@ -31,7 +34,21 @@ supersedes:
 
 # Agent Runtime Routing
 
-## Purpose and November 2026 quality-first revision
+## Controller selection and delegated work
+
+Check the current client, included usage and task authority before choosing a controller. An explicit preference for GPT-6.3 Astra can apply to one initiative. The normal worker routes and the independent review gates still apply.
+
+Routing profile revision 2.2 adds this scoped controller option to the November 2026 worker matrix. Use `gpt-6.3-astra` when the owner requests it for the initiative, the controller surface offers it and the account covers it. Verify the running thread separately from configuration defaults and the worker allowlist. If the requested pair is absent, keep a supported included controller that meets the task requirements and record the reason. If none qualifies, hold that step. A controller preference never changes the general delegation gate, the client concurrency limit or the user's configuration.
+
+| Surface | Evidence to use | Limit |
+| --- | --- | --- |
+| Desktop controller | Current chat model and mode, account limits and applicable owner instruction | Ultra can support intensive work. Persistent is a separate choice for sustained work on a supported model. Neither guarantees a worker count or schedules a future run. |
+| CLI or native worker | That executable's model list, native agent settings and observed invocation | Resolve inherited effort again after a model change. Use only combinations the current client accepts. |
+| Responses API | The API contract for the chosen model | Persistent reasoning has a separate request contract that excludes a simultaneous fixed effort. An API listing cannot establish Desktop access or included usage. |
+
+The client evidence comes from `src-openai-astra-63`, `src-openai-codex-long-running-work` and `src-openai-responses-persistent-reasoning`. Recheck availability per invocation. [Worked examples](../playbooks/agent-runtime-routing.md#verify-the-controller-and-mode)
+
+## Quality-first worker routing
 
 Maximize **verified engineering quality and task completion inside the owner's actual authorization and monetary ceiling**. Reasoning depth and context are resources to invest when they improve analysis, implementation, review or recovery; minimizing tokens per worker is no longer the primary goal. Prevent avoidable duplication, but do not downgrade a complex task merely to save reasoning tokens.
 

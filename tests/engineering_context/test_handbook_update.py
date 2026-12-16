@@ -596,7 +596,7 @@ class UpdateSafetyTests(unittest.TestCase):
         original = self.u.local_bundle(ROOT)
         self.u.validate_candidate(original)
         path = "references/machine-readable/agent-runtime-routing.v1.json"
-        for field in ("preferred", "backstop", "tier", "route", "fallback"):
+        for field in ("preferred", "backstop", "tier", "route", "fallback", "padded"):
             files = dict(original); runtime = json.loads(files[path])
             if field == "preferred":
                 runtime["cheap_implementer"]["current_preferred_model"] = "gpt-6-luna"
@@ -606,11 +606,56 @@ class UpdateSafetyTests(unittest.TestCase):
                 runtime["model_routing"]["current_tiers"]["efficient"] = "gpt-6-luna"
             elif field == "route":
                 runtime["model_routing"]["routes"][0]["model"] = "gpt-6-luna"
-            else:
+            elif field == "fallback":
                 runtime["model_routing"]["fallback_models"] = ["gpt-6-luna"]
+            else:
+                runtime["model_routing"]["fallback_models"] = [" \tGpT-6-LuNa "]
             files[path] = self.u.json_bytes(runtime)
             with self.subTest(field=field), self.assertRaisesRegex(self.u.UpdateBlocked, "Luna"):
                 self.u.validate_candidate(files)
+
+    def test_controller_guards_agree_in_portable_doctor_and_standalone_installer(self):
+        from automation.engineering_context.cli import main
+        from automation.engineering_context.handbook_compile import compile_handbook
+
+        original = self.u.local_bundle(ROOT)
+        path = "references/machine-readable/agent-runtime-routing.v1.json"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            machine = root / "machine-readable"
+            compile_handbook(root, machine / "compiled")
+
+            def verify(raw, valid):
+                (machine / "agent-runtime-routing.v1.json").write_bytes(raw)
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(["doctor", "--root", str(root)]), 0 if valid else 1)
+                if valid:
+                    self.u.validate_candidate({**original, path: raw})
+                else:
+                    with self.assertRaises(self.u.UpdateBlocked):
+                        self.u.validate_candidate({**original, path: raw})
+
+            runtime = json.loads(original[path])
+            choices = runtime["model_routing"]
+            selection = choices["controller_selection"]
+            verify(original[path], True)
+            for key, invalid in (("candidate_tier", "missing"), ("requires_included_usage", False),
+                                 ("grants_delegation", True), ("verify_running_thread", 1),
+                                 ("changes_worker_defaults", True), ("unavailable", "auto_upgrade")):
+                with self.subTest(key=key):
+                    choices["controller_selection"] = {**selection, key: invalid}
+                    verify(self.u.json_bytes(runtime), False)
+            choices["controller_selection"] = selection
+            tiers = choices["current_tiers"]
+            tiers["scoped_controller"] = "  "
+            verify(self.u.json_bytes(runtime), False)
+            del tiers["scoped_controller"]
+            verify(self.u.json_bytes(runtime), False)
+            del choices["controller_selection"]
+            verify(self.u.json_bytes(runtime), True)
+            duplicate = original[path].replace(b'"scoped_controller":', b'"scoped_controller":"gpt-6-luna","scoped_controller":')
+            self.assertNotEqual(duplicate, original[path])
+            verify(duplicate, False)
 
     def test_candidate_rejects_wrong_nested_collection_types(self):
         original = self.u.local_bundle(ROOT)

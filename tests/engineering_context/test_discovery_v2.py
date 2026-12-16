@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import io
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -18,6 +19,70 @@ EMPTY = {"detected": {"capabilities": {}}}
 
 
 class DiscoveryRoutingTests(unittest.TestCase):
+    def test_unmatched_product_questions_point_to_root_instructions_without_copying_them(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "examples").mkdir()
+            (root / "examples" / "AGENTS.md").write_text("Example only")
+            (root / "ÁGENTS.md").write_text("Different filename")
+            before = profile_repo(root)
+            (root / "AGENTS.md").write_text("Confidential instructions")
+            profile = profile_repo(root)
+            for task in ("precios de la tienda", "Library portfolio authority"):
+                with self.subTest(task=task):
+                    original = describe_task(task, before)
+                    self.assertFalse(build_repo_route(before, original)["inspect_first"])
+                    descriptor = describe_task(task, profile)
+                    route = build_repo_route(profile, descriptor)
+                    self.assertEqual(route["inspect_first"], ["repository-instructions"])
+                    self.assertEqual(route["resolved"], {"repository-instructions": ["AGENTS.md"]})
+                    self.assertEqual(descriptor.risks, original.risks)
+                    self.assertEqual(descriptor.archetypes, original.archetypes)
+                    self.assertNotIn("Confidential", json.dumps([profile, route]))
+
+    def test_root_instructions_preserve_existing_routes_and_unresolved_boundaries(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            profile = profile_repo(root)
+            task = "Rediseña la UI y migra el esquema con permisos"
+            original = build_repo_route(profile, describe_task(task, profile))
+            self.assertTrue(original["unresolved"])
+            (root / "AGENTS.override.md").write_text("Local override")
+            updated = profile_repo(root)
+            self.assertEqual(build_repo_route(updated, describe_task(task, updated)), original)
+            route = build_repo_route(updated, describe_task("catálogo local", updated))
+            self.assertEqual(route["resolved"], {"repository-instructions": ["AGENTS.override.md"]})
+            (root / "AGENTS.md").write_text("Default instructions")
+            both = profile_repo(root)
+            question = describe_task("catálogo local", both)
+            self.assertEqual(build_repo_route(both, question)["resolved"]["repository-instructions"],
+                             ["AGENTS.override.md", "AGENTS.md"])
+            config = root / ".engineering/context.json"
+            config.parent.mkdir()
+            config.write_text(json.dumps({"landmarks": {"repository-instructions": []}}))
+            self.assertFalse(build_repo_route(profile_repo(root), question)["inspect_first"])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX named pipe")
+    def test_root_instructions_ignore_named_pipes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            os.mkfifo(root / "AGENTS.md")
+            profile = profile_repo(root)
+            self.assertFalse(build_repo_route(profile, describe_task("catálogo local", profile))["inspect_first"])
+
+    def test_root_instructions_ignore_external_symlinks(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            root.mkdir()
+            external = root.parent / "outside.md"
+            external.write_text("External instructions")
+            try:
+                (root / "AGENTS.md").symlink_to(external)
+            except OSError as exc:
+                self.skipTest(f"File symlinks unavailable: {exc}")
+            profile = profile_repo(root)
+            self.assertFalse(build_repo_route(profile, describe_task("catálogo local", profile))["inspect_first"])
+
     def test_questions_and_log_review_are_not_release_or_modify(self):
         for task in ("How to build and deploy to production?", "Inspect build and deployment logs",
                      "Explain how to build and deploy to production",
@@ -388,6 +453,30 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 "Agent runtime routing has duplicate JSON member 'efficient'.",
             ])
 
+    def test_doctor_checks_preferred_backstop_and_fallback_models(self):
+        from automation.engineering_context.cli import main
+        from automation.engineering_context.handbook_compile import compile_handbook
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            machine = root / "machine-readable"
+            compile_handbook(root, machine / "compiled")
+            for section, key, value in (
+                ("cheap_implementer", "current_preferred_model", " gpt-6-luna "),
+                ("spawn_configuration", "backstop_model", "GPT-6-LUNA"),
+                ("model_routing", "fallback_models", ["included", "\tgPt-6-Luna"]),
+                ("model_routing", "fallback_models", "unsupported-shape"),
+                ("spawn_configuration", "backstop_model", None),
+            ):
+                with self.subTest(section=section, key=key, value=value):
+                    runtime = {"model_routing": {"routes": []}}
+                    runtime.setdefault(section, {})[key] = value
+                    (machine / "agent-runtime-routing.v1.json").write_text(json.dumps(runtime), encoding="utf-8")
+                    output = io.StringIO()
+                    with redirect_stdout(output):
+                        self.assertEqual(main(["doctor", "--root", str(root)]), 1)
+                    self.assertIn(key, json.loads(output.getvalue())["problems"][0])
+
     def test_endpoint_rate_limit_review_selects_existing_security_owner(self):
         for task, expected in (
             ("Audit rate limits for a public API endpoint", True),
@@ -425,6 +514,44 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 self.assertEqual("supabase-database-branch-creation" in descriptor.archetypes, expected)
 
 class KnowledgeDiscoveryTests(unittest.TestCase):
+    def test_scoped_model_questions_find_the_current_standard_and_its_limits(self):
+        from automation.engineering_context.discovery import build_discovery, search
+        from automation.engineering_context.memory_sources import mindset_projections
+
+        index = build_discovery(ROOT)
+        owner = "std-agent-runtime-routing"
+        for query in ("modelo de subagentes en Codex", "Codex model subagents",
+                      "Qué modelo y esfuerzo debo usar en Codex Desktop", "esfuerzo del modelo heredado",
+                      "Which model and reasoning effort for Codex Desktop", "Astra 6.3 Ultra Persistente",
+                      "Codex persistent mode and worker limits", "delegación de subagentes en Codex"):
+            with self.subTest(query=query):
+                self.assertEqual(search(index, query, limit=1)[0]["id"], owner)
+        for query in ("persistent database connection pool", "modelo de precios de una clínica",
+                      "ultra wide monitor refresh rate", "reduced motion desktop navigation"):
+            with self.subTest(query=query):
+                self.assertNotEqual(search(index, query, limit=1)[0]["id"], owner)
+        for query, source in (
+            ("tenant isolation in Core", "pat-authorization-privileged-boundaries"),
+            ("aislamiento entre clientes de Core", "pat-authorization-privileged-boundaries"),
+            ("reducir movimiento en navegación", "pat-interaction-continuity"),
+            ("reduced motion navigation", "pat-interaction-continuity"),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(search(index, query, limit=1)[0]["id"], source)
+        result = search(index, owner, limit=1)[0]
+        self.assertEqual(result["owner"], "engineering")
+        self.assertIn("codex", result["applies_to"])
+        header = (ROOT / result["path"]).read_text(encoding="utf-8").split("---", 2)[1]
+        self.assertIn(f'version: "{result["version"]}"', header)
+        self.assertIn(f'review_due: {result["review_due"]}', header)
+        self.assertTrue(result["source_hash"].startswith("sha256:"))
+        records = mindset_projections(index, observed="2026-12-16T00:00:00Z", effective="2026-12-16T00:00:00Z")
+        node = next(record.nodes[0] for record in records if record.source == "mindset:" + owner)
+        self.assertIn(result["version"], node.summary)
+        self.assertIn(result["review_due"], node.summary)
+        self.assertIn("codex", node.summary)
+        self.assertNotIn("version", search(index, "doc-readme", limit=1)[0])
+
     def test_supabase_database_branch_creation_surfaces_the_owner_prerequisite(self):
         from automation.codex.handbook_update import local_bundle
         from automation.engineering_context.context_solver import solve_context
@@ -1586,6 +1713,9 @@ class KnowledgeDiscoveryTests(unittest.TestCase):
                 ([{**first, "artifacts": [False]}], "topics[0].artifacts[0] must be a string"),
                 ([{**first, "aliases": {"alias": "not a list"}}], "topics[0].aliases must be a list"),
                 ([{**first, "aliases": ["alias", False]}], "topics[0].aliases[1] must be a string"),
+                ([{**first, "match_all": "wide match"}], "topics[0].match_all must be a list"),
+                ([{**first, "match_all": ["de la"]}], "topics[0].match_all[0] needs at least two distinct search terms"),
+                ([{**first, "match_all": ["model model"]}], "topics[0].match_all[0] needs at least two distinct search terms"),
             ):
                 with self.subTest(topics=topics):
                     path.write_text(json.dumps({"topics": topics}), encoding="utf-8")

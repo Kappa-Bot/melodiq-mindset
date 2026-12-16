@@ -3,10 +3,10 @@ id: pb-handbook-discovery-and-update
 kind: playbook
 status: active
 owner: engineering
-version: "1.19"
+version: "1.20"
 applies_to: [engineering-handbook, codex, developer-workstations, all-repositories]
 sources: [src-openai-codex-hooks, src-openai-codex-skills, src-openai-codex-agents, src-python-312-tokenize-source-encoding, src-python-312-bisect-insertion-membership, src-rust-195-iterator-try-fold-continuation, src-rust-195-iterator-by-ref-prefix-remainder, src-python-312-importlib-lazyloader-first-use, src-python-312-os-walk-directory-frontier]
-last_verified: 2026-11-30
+last_verified: 2026-12-16
 review_due: 2027-02-19
 ---
 
@@ -45,7 +45,9 @@ Use `context --repo ... --handbook machine-readable/compiled --mode plan|impleme
 
 `requires` edges impose a prerequisite; `related` only helps navigation; `supersedes` records replacement; `amends` records a partial change; `conflicts` must not contradict a required dependency. Unit prerequisites and document references are validated separately from user authorization. Cycles, unknown IDs, stale generated output and invalid rule operators fail checks.
 
-Repository discovery reads paths and configuration, not commercial brief contents. Declared landmarks override detection only as explicit ownership data and must exist inside the repository without symlink traversal. Missing declarations are surfaced, not silently treated as inspected. Mixed UI/data/PWA tasks retain all relevant boundaries; UI exclusions cannot hide an explicitly required database.
+Repository discovery reads paths and configuration. Commercial brief contents stay in the repository. Declared landmarks override detection only as explicit ownership data and must exist inside the repository without symlink traversal. Missing declarations remain visible. Mixed UI/data/PWA tasks retain all relevant boundaries. UI exclusions cannot hide an explicitly required database.
+
+For a product question such as `¿Qué precios se pueden publicar?` or `Which projects belong to this portfolio?`, use `explain --repo <repo-root> --root . --task "<question>"`. When the inspection list would be empty, `repo_route` points to the `repository-instructions` landmark if available. Detection lists only exact root paths for `AGENTS.override.md` and `AGENTS.md`. Read the applicable instructions and confirm the decision with the local owner. This pointer leaves classification, unresolved risks and permissions unchanged. A public search result alone cannot authorize product claims.
 
 ## Context and effort budgets
 

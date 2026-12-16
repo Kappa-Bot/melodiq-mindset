@@ -18,6 +18,7 @@ _ASCII_CASE_FOLD = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 SCHEMA = "handbook-discovery/v1"
 GOVERNED_KINDS = {"governance", "policy", "standard", "pattern", "playbook", "reference"}
+REVIEW_FIELDS = ("owner", "version", "last_verified", "review_due")
 INDEXED_KINDS = GOVERNED_KINDS | {"decision", "template", "entrypoint", "contribution-guide", "brand-contract"}
 HISTORICAL = {"superseded", "retired", "archived", "proposed", "draft"}
 GOVERNED_STATUSES = HISTORICAL | {"active", "deprecated"}
@@ -147,7 +148,7 @@ def _parse_document_metadata(text: str, artifact_id: str) -> tuple[dict[str, str
     fields = {}
     repeated_identity = set()
     for key, value, items in re.findall(r"^([a-z_]+):[ \t]*([^\n]*)((?:\n[ \t]*-[ \t]+[^\n]+)*)", front[1], re.M):
-        if key in ("id", "kind", "status") and key in fields:
+        if key in ("id", "kind", "status", *REVIEW_FIELDS) and key in fields:
             repeated_identity.add(key)
         if key == "applies_to" and value.strip().startswith("[") and value.strip().endswith("]"):
             fields[key] = _inline_list(value.strip())
@@ -497,12 +498,15 @@ def _taxonomy_topics(taxonomy: dict) -> list[dict]:
             value = topic.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{location}.{field} must be a nonblank string")
-        for field, values in (("artifacts", topic.get("artifacts")), ("aliases", topic.get("aliases", []))):
+        for field, values in (("artifacts", topic.get("artifacts")), ("aliases", topic.get("aliases", [])),
+                              ("match_all", topic.get("match_all", []))):
             if not isinstance(values, list):
                 raise ValueError(f"{location}.{field} must be a list")
             for member_index, value in enumerate(values):
                 if not isinstance(value, str):
                     raise ValueError(f"{location}.{field}[{member_index}] must be a string")
+                if field == "match_all" and len(set(_terms(value))) < 2:
+                    raise ValueError(f"{location}.match_all[{member_index}] needs at least two distinct search terms")
     return [topic | {"artifacts": list(dict.fromkeys(topic["artifacts"]))} for topic in topics]
 
 
@@ -544,6 +548,7 @@ def build_discovery(
     directory_names: dict[str, set[str]] = {}
     for item in sorted(catalog, key=lambda item: item["id"]):
         text = ""
+        review = {}
         source_hash = None
         path = root / item["path"]
         is_decision = _is_decision(item)
@@ -569,6 +574,12 @@ def build_discovery(
                     problems = _decision_metadata_problems(item, fields)
                 else:
                     problems = _governed_declared_identity_problems(item, fields, text)
+                    for key in REVIEW_FIELDS:
+                        if key in fields:
+                            value = fields[key].strip()
+                            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                                value = value[1:-1]
+                            review[key] = value
                 if problems:
                     raise ValueError("; ".join(problems))
         search_start, first_block = _title_search_offsets(text)
@@ -580,7 +591,7 @@ def build_discovery(
         plain, link_source = _markdown_text_views(text)
         excerpt = re.sub(r"\s+", " ", plain).strip()[:260]
         amended_by = sorted(amendments_by_target.get(item["id"], ()))
-        documents.append({**item, "title": title, "amended_by": amended_by, "terms": dict(sorted(terms.items())), "length": sum(terms.values()),
+        documents.append({**item, **review, "title": title, "amended_by": amended_by, "terms": dict(sorted(terms.items())), "length": sum(terms.values()),
                           "excerpt": excerpt, "source_hash": source_hash})
         nodes.append({"id": item["id"], "type": item["kind"], "path": item["path"], "status": item["status"]})
         if is_markdown:
@@ -637,8 +648,14 @@ def build_discovery(
 
 def search(index: dict, query: str, *, limit: int = 8, historical: bool = False) -> list[dict]:
     exact_id = query.strip().translate(_ASCII_CASE_FOLD)
-    query_terms = sorted(set(_terms(query)))
-    long_query = set(query_terms) if len(query_terms) >= 48 else None
+    tokens = set(_terms(query))
+    query_terms = sorted(tokens)
+    long_query = tokens if len(query_terms) >= 48 else None
+    # A full set of topic terms disambiguates a lexical match. Partial matches keep their ordinary rank.
+    focused = set()
+    for topic in index.get("topics", []):
+        if any(tokens.issuperset(_terms(phrase)) for phrase in topic.get("match_all", [])):
+            focused.update(topic["artifacts"])
     all_documents = index["documents"]
     hidden = set() if historical else {doc["id"] for doc in all_documents if doc["status"] in HISTORICAL}
     documents = [doc for doc in all_documents if doc["id"] not in hidden]
@@ -674,10 +691,12 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
         # Prefer satisfying a multi-word query over one ubiquitous term.
         score *= len(matched) / coverage_denominator
         hit = {key: doc[key] for key in ("id", "title", "path", "kind", "status", "excerpt")}
+        hit.update((key, doc[key]) for key in (*REVIEW_FIELDS, "applies_to", "source_hash") if key in doc)
         hit["amended_by"] = [artifact for artifact in doc["amended_by"] if artifact not in hidden]
         results.append(hit | {"score": round(score, 6), "matched_terms": matched, "method": "local-lexical-bm25"})
-    # A complete catalog ID takes precedence without changing its lexical score.
-    results.sort(key=lambda result: (result["id"] != exact_id, -result["score"], result["id"]))
+    # Navigation priorities never change the BM25 score or turn a match into authority.
+    results.sort(key=lambda result: (result["id"] != exact_id, result["id"] not in focused,
+                                     -result["score"], result["id"]))
     return results[:max(0, min(limit, 100))]
 
 

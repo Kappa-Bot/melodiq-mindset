@@ -462,6 +462,44 @@ def require_fast_forward(config: dict, cache: Path, previous: str, candidate: st
         raise UpdateBlocked("remote history is divergent, rewound or cannot be verified; no automatic replacement")
 
 
+def _unique_members(pairs: list[tuple[str, object]], path: str) -> dict:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise UpdateBlocked(f"duplicate JSON member in {path}")
+    return result
+
+
+def _validate_runtime_selectors(runtime: dict) -> None:
+    # This bootstrap checks untrusted candidate bytes before any candidate module can be loaded.
+    choices = runtime["model_routing"]
+    tiers = choices.get("current_tiers")
+    routes = choices.get("routes")
+    fallbacks = choices.get("fallback_models", [])
+    if not isinstance(tiers, dict) or not isinstance(routes, list) or not isinstance(fallbacks, list):
+        raise UpdateBlocked("invalid candidate model-routing selectors")
+    models = [runtime["cheap_implementer"].get("current_preferred_model"),
+              runtime["spawn_configuration"].get("backstop_model"), *tiers.values(), *fallbacks]
+    for route in routes:
+        if not isinstance(route, dict) or not isinstance(route.get("case"), str):
+            raise UpdateBlocked("invalid candidate model-routing selectors")
+        if "model" in route:
+            models.append(route["model"])
+    if not all(isinstance(model, str) and model.strip() for model in models):
+        raise UpdateBlocked("invalid candidate model-routing selectors")
+    controller = choices.get("controller_selection")
+    if "controller_selection" in choices or "scoped_controller" in tiers:
+        required = ("requires_owner_preference_for_initiative", "requires_controller_surface_support",
+                    "requires_included_usage", "verify_running_thread")
+        if (not isinstance(controller, dict)
+                or controller.get("candidate_tier") != "scoped_controller"
+                or "scoped_controller" not in tiers
+                or any(controller.get(key) is not True for key in required)
+                or controller.get("changes_worker_defaults") is not False
+                or controller.get("grants_delegation") is not False
+                or controller.get("unavailable") != "retain_qualified_included_controller_or_hold"):
+            raise UpdateBlocked("invalid scoped controller selection")
+
+
 def validate_candidate(files: dict[str, bytes]) -> None:
     validate_files(files)
     prefix = "references/"
@@ -473,7 +511,7 @@ def validate_candidate(files: dict[str, bytes]) -> None:
         raise UpdateBlocked("candidate lacks the minimum runtime, catalog, registries or skill contract")
     def payload(path):
         try:
-            value = json.loads(files[prefix + path])
+            value = json.loads(files[prefix + path], object_pairs_hook=lambda pairs: _unique_members(pairs, path))
         except (KeyError, ValueError) as exc:
             raise UpdateBlocked(f"missing or invalid candidate artifact: {path}") from exc
         if not isinstance(value, dict):
@@ -566,17 +604,13 @@ def validate_candidate(files: dict[str, bytes]) -> None:
     runtime = payload("machine-readable/agent-runtime-routing.v1.json")
     if runtime.get("schema") != "agent-runtime-routing/v1" or not all(isinstance(runtime.get(key), dict) for key in ("cheap_implementer", "model_routing", "spawn_configuration")):
         raise UpdateBlocked("invalid candidate model-routing contract")
-    choices = runtime["model_routing"]
-    if not isinstance(choices.get("current_tiers"), dict) or not all(isinstance(model, str) for model in choices["current_tiers"].values()) or not isinstance(choices.get("routes"), list) or not all(isinstance(route, dict) and isinstance(route.get("case"), str) and ("model" not in route or isinstance(route["model"], str)) for route in choices["routes"]):
-        raise UpdateBlocked("invalid candidate model-routing selectors")
-    if not isinstance(runtime["cheap_implementer"].get("current_preferred_model"), str) or not isinstance(runtime["spawn_configuration"].get("backstop_model"), str):
-        raise UpdateBlocked("invalid candidate preferred/backstop selectors")
+    _validate_runtime_selectors(runtime)
     def enables_luna(value):
         if isinstance(value, dict):
             return any(enables_luna(item) for item in value.values())
         if isinstance(value, list):
             return any(enables_luna(item) for item in value)
-        return isinstance(value, str) and value.casefold() == "gpt-6-luna"
+        return isinstance(value, str) and value.strip().casefold() == "gpt-6-luna"
     if enables_luna(runtime):
         raise UpdateBlocked("candidate re-enables prohibited GPT-6 Luna routing")
     if not files[prefix + "agent-config/codex/AGENTS.global.md"].strip():
@@ -964,13 +998,6 @@ def manual_manifest_matches(current: dict, expected_files: list[dict]) -> bool:
     return sorted(rows, key=lambda row: row["install_path"]) == expected_files
 
 
-def _manual_manifest_members(pairs: list[tuple[str, object]]) -> dict:
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise UpdateBlocked("duplicate JSON member in install-manifest.json")
-    return result
-
-
 def manual_bundle(source: Path, skills_home: Path, *, check: bool = False, backup_existing: bool = False, preview: bool = False) -> dict:
     """Portable manual bundle engine (v1 manifest); preview never mutates the target."""
     if check and preview:
@@ -985,7 +1012,8 @@ def manual_bundle(source: Path, skills_home: Path, *, check: bool = False, backu
     matches = False
     if original is not None and original[1] is not None:
         try:
-            current = json.loads(original[1].decode("utf-8-sig"), object_pairs_hook=_manual_manifest_members)
+            current = json.loads(original[1].decode("utf-8-sig"),
+                                 object_pairs_hook=lambda pairs: _unique_members(pairs, "install-manifest.json"))
         except ValueError as exc:
             raise UpdateBlocked("invalid JSON: install-manifest.json") from exc
         if not isinstance(current, dict):
