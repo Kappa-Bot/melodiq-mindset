@@ -89,7 +89,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual((result["status"], result["nodes"], result["route"]), ("PARTIAL", [], []))
         self.assertIn("context_bytes", result["bounds"])
 
-    def handbook(self, guide="Tenant isolation", other="Operations"):
+    def handbook(self, guide="Tenant isolation", other="Operations", *, units=None, status="active"):
         from automation.engineering_context.discovery import build_discovery
 
         root = self.path.parent
@@ -99,9 +99,9 @@ class MemoryStoreTests(unittest.TestCase):
         (root / "other.md").write_text(f"# {other}\n", encoding="utf-8")
         (compiled.parent / "catalog.yaml").write_text(
             "documents:\n" + "".join(f"  - id: {key}\n    kind: entrypoint\n    path: {key}.md\n"
-                                      "    status: active\n    applies_to: [all]\n" for key in ("guide", "other")),
+                                      f"    status: {status}\n    applies_to: [all]\n" for key in ("guide", "other")),
             encoding="utf-8")
-        index = build_discovery(root)
+        index = build_discovery(root, units=units)
         raw = canonical_json(index).encode()
         (compiled / "discovery.json").write_bytes(raw)
         return index, sha256(raw).hexdigest()
@@ -129,6 +129,118 @@ class MemoryStoreTests(unittest.TestCase):
         self.db.withdraw("mindset:guide", effective_at=LATE)
         self.assertEqual(self.run_memory(*options)[1]["status"], "UNAVAILABLE")
         self.assertEqual(self.run_memory("query", "--text", "tenant isolation")[1]["nodes"][0]["id"], "local")
+
+    def test_public_document_pin_resolves_the_current_revision_for_cognition(self):
+        from automation.engineering_context.cognition_cli import evaluate
+        from automation.engineering_context.cognition_contracts import REQUEST_SCHEMA, Request
+
+        def recall(revision):
+            request = Request.parse({"schema": REQUEST_SCHEMA, "id": "public-check", "operation": "recall",
+                                     "sources": [{"id": "guide", "revision": revision}], "payload": {}})
+            return evaluate(request, self.db)["sources"][0]["status"]
+
+        index, pin = self.handbook()
+        document = public_catalog(index)["records"]["guide"]["sha256"]
+        options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--id", "guide",
+                   "--document-sha256", document)
+        entries = mindset_projections(index, observed=EARLY, effective=EARLY)
+        self.db.sync(entries)
+        code, result = self.run_memory(*options)
+        self.assertEqual((code, result["status"]), (0, "COMPLETE"))
+        node, = result["nodes"]
+        self.assertEqual((node["id"], node["locator"], node["reason"]), ("guide", "guide.md@" + document, "exact_id"))
+        revision = node["provenance"]["revision"]
+        self.assertEqual(recall(document), "UNAVAILABLE")
+        self.assertEqual(recall(revision), "CURRENT")
+        self.assertEqual(self.run_memory(*options, "--bytes", "512")[1]["nodes"], [])
+        self.assertEqual(self.run_memory(*options, "--kind", "operational")[1]["nodes"], [])
+
+        # Same document text, different graph. An old document pin cannot select an old relation.
+        revised, new_pin = self.handbook(units={"extra": {"source": "guide"}})
+        self.assertEqual(public_catalog(revised)["records"]["guide"]["sha256"], document)
+        current = (*options[:4], new_pin, *options[5:])
+        self.assertEqual(self.run_memory(*current)[1]["reason"], "canonical_index_differs")
+        self.time = LATE
+        self.db.sync(mindset_projections(revised, observed=EARLY, effective=LATE))
+        self.assertEqual(recall(revision), "UNAVAILABLE")
+        self.assertEqual(self.run_memory(*options)[0], 2)
+        fresh, = self.run_memory(*current)[1]["nodes"]
+        self.assertEqual(recall(fresh["provenance"]["revision"]), "CURRENT")
+
+    def test_public_document_pin_never_falls_back_to_other_records(self):
+        index, pin = self.handbook()
+        records = public_catalog(index)["records"]
+        digest = records["guide"]["sha256"]
+        entries = mindset_projections(index, observed=EARLY, effective=EARLY)
+        self.db.sync(entries + [source("external", Node("outside", "semantic", "Tenant isolation")),
+                                source("secret", Node("hidden", "semantic", "Private sentinel"), scope="team.alpha")])
+        options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--id")
+        for key in ("other", "guide.md", "tenant", "memory:mindset-index", "outside", "hidden"):
+            with self.subTest(key=key):
+                code, result = self.run_memory(*options, key, "--document-sha256", digest)
+                self.assertEqual((code, result["status"], result["reason"]), (0, "UNAVAILABLE", "document_reference_differs"))
+                self.assertFalse(result["nodes"] or result["facts"] or result["route"])
+        self.db.withdraw("mindset:guide", effective_at=LATE)
+        self.assertEqual(self.run_memory(*options, "guide", "--document-sha256", digest)[1]["nodes"], [])
+        self.db.withdraw(MINDSET_INDEX_SOURCE, effective_at=LATE)
+        result = self.run_memory(*options, "other", "--document-sha256", digest)[1]
+        self.assertEqual(result["reason"], "canonical_index_differs")
+
+    def test_public_document_pin_respects_lifecycle_and_checks_other_live_sources(self):
+        for at, status, expected in ((EARLY, "accepted", "COMPLETE"), (LATE, "superseded", "UNAVAILABLE")):
+            self.time = at
+            index, pin = self.handbook(status=status)
+            entries = mindset_projections(index, observed=EARLY, effective=at)
+            self.db.sync(entries)
+            digest = public_catalog(index)["records"]["guide"]["sha256"]
+            options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--id", "guide",
+                       "--document-sha256", digest)
+            result = self.run_memory(*options)[1]
+            self.assertEqual(result["status"], expected)
+            if status == "accepted":
+                other = next(item for item in entries if item.source == "mindset:other")
+                self.db.sync([replace(other, revision="unrelated-correction")])
+                self.assertEqual(self.run_memory(*options)[1]["reason"], "canonical_index_differs")
+            else:
+                self.assertFalse(result["nodes"] or result["facts"])
+
+    def test_public_document_pin_rejects_policy_drift_even_with_identical_content(self):
+        index, pin = self.handbook()
+        entries = mindset_projections(index, observed=EARLY, effective=EARLY)
+        digest = public_catalog(index)["records"]["guide"]["sha256"]
+        options = ("query", "--root", str(self.path.parent), "--sha256", pin)
+        for target, policy in (("mindset:guide", {"authority": "proposal"}),
+                               ("mindset:other", {"owner": "alternate"}),
+                               (MINDSET_INDEX_SOURCE, {"scope": "local.lab"}),
+                               ("mindset:guide", {"retain_until": "2099-01-01"})):
+            with self.subTest(target=target, policy=policy), TemporaryDirectory() as area:
+                path = Path(area) / "policy.db"
+                with MemoryStore(path, writable=True) as db:
+                    db.sync([replace(item, **policy) if item.source == target else item for item in entries])
+                    self.assertTrue(db.query("guide", exact_only=True)["nodes"])
+                with patch.object(self, "path", path):
+                    _, exact = self.run_memory(*options, "--id", "guide", "--document-sha256", digest)
+                    _, ranked = self.run_memory(*options, "--text", "tenant isolation")
+                context = contextual_recall(path, "guide", index, [{"id": "guide"}], 4096)
+                for result in (exact, ranked, context):
+                    self.assertEqual((result["status"], result.get("reason")), ("UNAVAILABLE", "canonical_index_differs"))
+                    self.assertFalse(result["nodes"] or result["facts"] or result["route"])
+
+    def test_public_document_pin_rejects_ambiguous_or_malformed_requests_before_loading(self):
+        root = ("--root", str(self.path.parent))
+        exact = (*root, "--id", "guide")
+        document = ("--document-sha256", "sha256:" + "a" * 64)
+        cases = [("--id", "guide", *document), (*root, "--text", "guide", *document)]
+        for invalid in ("", "a" * 64, "sha256:", "sha256:" + "g" * 64):
+            cases.append((*exact, document[0], invalid))
+        for extra in (("--local-genesis",), ("--code-scope", "test"), ("--as-of", EARLY), ("--known-at", EARLY),
+                      ("--historical",), ("--depth", "1"), ("--direction", "in"), ("--relation", "requires")):
+            cases.append((*exact, *document, *extra))
+        with patch("automation.engineering_context.memory_sources.mindset_index") as loader:
+            for args in cases:
+                with self.subTest(args=args):
+                    self.assertEqual(self.run_memory("query", *args)[0], 2)
+            loader.assert_not_called()
 
     def test_verified_memory_query_preserves_order_and_checks_relationships(self):
         index, pin = self.handbook(guide="Isolation", other="Tenant isolation")
