@@ -304,6 +304,7 @@ class MemoryStore:
               seeds: tuple[str, ...] = (), byte_budget: int = 8192, target: str | None = None,
               historical: bool = False, required_revision: tuple[str, str] | None = None,
               expected_fingerprints: dict[str, str] | None = None,
+              expected_policies: dict[str, tuple[str, ...]] | None = None,
               collections: tuple[str, ...] = (), exact_only: bool = False) -> dict:
         if target is not None and (not isinstance(target, str) or not target.strip()):
             raise ValueError("A trace requires a non-empty target identifier.")
@@ -327,7 +328,9 @@ class MemoryStore:
             view = _Visible(self.db, access, checked, valid_time, system_time, historical, collections)
             if required_revision and not view.has_revision(*required_revision):
                 return result | {"reason": "canonical_index_differs"}
-            if expected_fingerprints is not None and not view.matches_projection(expected_fingerprints):
+            if expected_policies is not None and expected_fingerprints is None:
+                raise ValueError("Source policies require matching projection fingerprints.")
+            if expected_fingerprints is not None and not view.matches_projection(expected_fingerprints, expected_policies):
                 return result | {"reason": "canonical_index_differs"}
             exact = view.node(text, kind) if text else None
             if exact:
@@ -384,7 +387,7 @@ class _Visible:
         mask = " OR s.scope IN (" + ",".join("?" for _ in scopes) + ")" if scopes else ""
         groups = " AND s.collection IN (" + ",".join("?" for _ in collections) + ")" if collections else ""
         self.prefix = f"""WITH chosen AS (
-            SELECT v.*, s.owner, s.authority, s.scope, s.classification, s.retain_until
+            SELECT v.*, s.collection, s.owner, s.authority, s.scope, s.classification, s.retain_until
               FROM memory_source s JOIN memory_snapshot v ON v.seq=(
                 SELECT t.seq FROM memory_snapshot t WHERE t.source=s.id AND t.effective<=? AND t.recorded<=?
                   AND NOT EXISTS (SELECT 1 FROM memory_snapshot tombstone WHERE tombstone.source=t.source
@@ -416,11 +419,18 @@ class _Visible:
         return bool(self._read("SELECT 1 FROM chosen WHERE source=? AND revision=? AND live=1",
                                (source, revision)).fetchone())
 
-    def matches_projection(self, expected: dict[str, str]) -> bool:
+    def matches_projection(self, expected: dict[str, str], policies: dict[str, tuple[str, ...]] | None) -> bool:
         # Backdated corrections can change a live source without changing a scheduled index marker.
         # Withdrawals may remove evidence, but no other revision can supply nodes or facts.
-        rows = self._read("SELECT source, fingerprint FROM chosen WHERE live=1")
-        return all(expected.get(row["source"]) == row["fingerprint"] for row in rows)
+        # Source policy lives outside the content fingerprint. Keep this order aligned with Projection.policy().
+        rows = self._read("""SELECT source, fingerprint, collection, owner, scope, classification, authority, retain_until
+                               FROM chosen WHERE live=1""")
+        for row in rows:
+            if expected.get(row["source"]) != row["fingerprint"]:
+                return False
+            if policies is not None and policies.get(row["source"]) != row[2:]:
+                return False
+        return True
 
     def node(self, identity: str, kind: str | None) -> sqlite3.Row | None:
         return self._read("SELECT * FROM nodes WHERE id=? AND (? IS NULL OR kind=?)",

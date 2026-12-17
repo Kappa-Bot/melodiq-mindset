@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 from pathlib import Path
+import re
 
 from .canonical import canonical_json, load_json_with_unique_members, stable_hash
 from .memory_contract import Access, MEMORY_KINDS, RELATIONS, now, when
@@ -79,7 +80,8 @@ def _public_projection(index: dict) -> dict:
     timestamp = now()
     entries = mindset_projections(index, observed=timestamp, effective=timestamp)
     return {"collections": (MINDSET,), "required_revision": (MINDSET_INDEX_SOURCE, index["index_hash"]),
-            "expected_fingerprints": {entry.source: entry.fingerprint() for entry in entries}}
+            "expected_fingerprints": {entry.source: entry.fingerprint() for entry in entries},
+            "expected_policies": {entry.source: entry.policy() for entry in entries}}
 
 
 def _public_recall(db, text: str, index: dict, *, reading: list[dict] | None = None, **options) -> dict:
@@ -99,16 +101,30 @@ def _public_recall(db, text: str, index: dict, *, reading: list[dict] | None = N
     return result
 
 
-def _mindset_index(args) -> dict:
-    from .memory_sources import mindset_index
+def _verified_query(db, args, text: str, **options) -> dict:
+    from .memory_contract import IDENTIFIER
+    from .memory_sources import mindset_index, public_catalog
     from .memory_store import MAX_QUERY_BYTES
 
-    if (args.identity is not None or args.code_scope or args.local_genesis or args.historical
-            or args.as_of is not None or args.known_at is not None):
-        raise ValueError("Use --root with --text for current public Mindset documents only.")
-    if len(args.text.encode("utf-8")) > MAX_QUERY_BYTES or not 1 <= args.limit <= 20:
+    if args.code_scope or args.local_genesis or args.historical or args.as_of is not None or args.known_at is not None:
+        raise ValueError("Use --root for current public Mindset documents only.")
+    if len(text.encode("utf-8")) > MAX_QUERY_BYTES or not 1 <= args.limit <= 20:
         raise ValueError("memory query exceeds its input or traversal limits")
-    return mindset_index(args.root, expected=args.sha256)
+    if args.identity is None:
+        return _public_recall(db, text, mindset_index(args.root, expected=args.sha256), **options)
+
+    if not IDENTIFIER.fullmatch(text) or not re.fullmatch(r"sha256:[0-9a-f]{64}", args.document_sha256 or ""):
+        raise ValueError("Provide the public catalog ID and its --document-sha256 sha256:<64 lowercase hex digits>.")
+    if args.depth or args.relation or args.direction != "out":
+        raise ValueError("Resolve one document without graph traversal, then use trace or impact separately.")
+    index = mindset_index(args.root, expected=args.sha256)
+    record = public_catalog(index)["records"].get(text)
+    matches = record is not None and record["sha256"] == args.document_sha256
+    # Even on a miss, check the selected snapshot before reporting a document mismatch.
+    result = db.query(text if matches else "", exact_only=True, **_public_projection(index), **options)
+    if not matches and "reason" not in result:
+        result["reason"] = "document_reference_differs"
+    return result
 
 
 def _recall(args) -> dict:
@@ -125,8 +141,10 @@ def _recall(args) -> dict:
         if args.memory_command == "query":
             if args.sha256 is not None and (args.root is None or not args.sha256.strip()):
                 raise ValueError("Provide --root and a trusted discovery digest together.")
+            if args.document_sha256 is not None and (args.root is None or args.identity is None):
+                raise ValueError("Use --document-sha256 with --root and --id together.")
             if args.root is not None:
-                return _public_recall(db, text, _mindset_index(args), **options)
+                return _verified_query(db, args, text, **options)
         return db.query(text, access=_access(args), as_of=args.as_of, known_at=args.known_at,
                         historical=args.historical, target=getattr(args, "target", None),
                         exact_only=args.identity is not None, **options)
@@ -257,8 +275,9 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             lookup.add_argument("--text", help="Stable identifier or query text")
             lookup.add_argument("--id", dest="identity", help="Stable identifier without lexical fallback")
             if name == "query":
-                command.add_argument("--root", type=Path, help="Rank --text using the matching current public Mindset index")
+                command.add_argument("--root", type=Path, help="Verify public Mindset search or an exact catalog reference")
                 command.add_argument("--sha256", help="Trusted digest of discovery.json under --root")
+                command.add_argument("--document-sha256", help="Public catalog record's sha256 value for --root and --id")
             elif name == "trace":
                 command.add_argument("--target", required=True, help="Exact destination ID for a path from an exact start ID")
             access(command)

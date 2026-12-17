@@ -3,7 +3,7 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.2"
+version: "1.3"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
 last_verified: 2026-12-17
@@ -38,7 +38,7 @@ For a direct question about a named product's prices or portfolio, check for `ow
 
 The detector recognizes short Spanish and English questions. For a bare English phrase such as `Lumen pricing`, it uses title case as a name cue. For ambiguous terms, ask a direct question such as `What is the price of Lumen?` Mixed tasks still receive engineering suggestions and checks. A repository instruction path identifies the selected checkout only. Raw local lookup and historical search can surface incidental mentions. Keep business decisions with the authorized source even when an engineering document ranks first.
 
-Both this query and context recall check the index revision and every live public Mindset source fingerprint in one database read transaction. A mismatch anywhere in that collection returns `UNAVAILABLE` with `canonical_index_differs`, even if a backdated correction left the index marker intact. Verify the intended snapshot before explicitly syncing it.
+Verified queries and context recall check the index revision, content fingerprint and source policy of every visible live public Mindset record in one database read transaction. The policy covers collection, owner, scope, classification, authority and retention. A mismatch returns `UNAVAILABLE` with `canonical_index_differs`, even if a backdated correction left the index marker intact. Verify the intended snapshot before explicitly syncing it.
 
 Both `sync --root` and `query --root` verify the compiled snapshot against the local Handbook by default. For an already verified artifact, add `--sha256 DIGEST` from a trusted snapshot receipt to pin the bytes of `machine-readable/compiled/discovery.json` and skip source recompilation. A pin establishes identity with that receipt. Neither mode checks the remote or updates the checkout.
 
@@ -92,4 +92,20 @@ Use `withdraw` for an effective-time retirement. Use `purge` for an authorized p
 
 The code-only panel measured 12 preselected tasks over seven synthetic files. Existing lookup supported two answers, Graphify supported eleven, and the hybrid supported twelve. Both code-aware options recovered all eight labeled source locations. Mindset supplied the documentary answer, and Graphify supplied the tested code relationships. This is panel evidence for a replaceable adapter. Broader runtime coverage, private-source availability and token or money savings need separate measurements.
 
-For ChatGPT distribution, `memory public-catalog` derives record IDs, source hashes and direct public document relations from a verified checkout. Select the relevant IDs from the release-bound artifact and open the exact owner source. The artifact contains no live private records, query-time permissions, or temporal access. Codex uses the local commands against an explicit verified projection.
+## Resolve a public reference from Bridge
+
+`memory public-catalog` exports public document metadata and direct relations. After verifying the release, copy the exact ID and the full `sha256` field from its catalog record or the Bridge `--memory-id` result. With a local Memory database and the selected checkout, replace `PATH` and `DOCUMENT_HASH` below.
+
+```text
+python -m automation.engineering_context memory query --db PATH --root . --id ref-melodiq-memory --document-sha256 DOCUMENT_HASH
+```
+
+| Value | Where it belongs |
+| --- | --- |
+| `records[ID].sha256` | Pass the catalog value unchanged to `--document-sha256`, including `sha256:`. It identifies the indexed text. Hashing the file bytes can give a different value. |
+| Trusted digest of the bytes of `discovery.json` | Optional `--sha256` for an already verified index. |
+| `nodes[0].provenance.revision` | Use with the returned ID in [Cognition](melodiq-cognition.md) under `sources`. A change in relations can change this revision even when the document text stays the same. |
+
+Continue only on `COMPLETE` with the requested ID. Check the returned locator, owner source, scope and review date. The result verifies one document against the selected current projection. It grants no private access and says nothing about the freshness of the rest of the Bridge release or remote main.
+
+On `document_reference_differs`, check the ID and reopen the owner source for the selected revision. On `canonical_index_differs`, check the local projection against the selected index. A withdrawn or historical record can also be unavailable. Keep the original question unresolved until verified. A similar title from a text search cannot resolve a pinned reference.
