@@ -458,6 +458,10 @@ class MemoryStoreTests(unittest.TestCase):
         good = contextual_recall(self.path, "budget", index, [{"id": "guide"}], 4096)
         self.assertEqual([x["id"] for x in good["nodes"]], ["guide"])
         self.assertEqual(good["nodes"][0]["reason"], "mindset_route")
+        # A local keyword hit does not override an empty public reading list.
+        self.assertEqual(self.db.query("budget", limit=1)["nodes"][0]["id"], "guide")
+        missed = contextual_recall(self.path, "budget", index, [], 4096)
+        self.assertEqual((missed["status"], missed["nodes"], missed["facts"]), ("UNAVAILABLE", [], []))
         bad = contextual_recall(self.path, "budget", self.handbook()[0], [], 4096)
         self.assertEqual(bad["reason"], "canonical_index_differs")
 

@@ -381,6 +381,7 @@
           {"all":[{"text":"\\b(?:aislamiento entre (?:las |los )?(?:clientes|cuentas de clientes|clinicas)|isolation (?:between|across) (?:the )?(?:customers|customer accounts|(?:dental )?clinics|dental practices))\\b"},{"none":[{"text":"\\b(?:(?:patient|sound|acoustic|physical|thermal|respiratory|network|social) isolation|waiting room|sala de espera|distancia fisica)\\b"}]}]},
           {"text":"\\b(?:(?:clinica|cliente) (?:no )?(?:pued[ae] )?(?:leer|ver|consultar)|acceso a) (?:los )?(?:datos|registros|expedientes) de otr[ao]s? (?:clinicas?|clientes?)\\b"},
           {"text":"\\b(?:clinic|customer) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) another (?:clinic|customer)['’]s (?:patient )?(?:data|records)\\b"},
+          {"text":"\\b(?:clinics?|customers?) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) (?:the )?(?:patient )?(?:data|records) (?:of|from) (?:another (?:clinic|customer)|other (?:clinics|customers))\\b"},
           {"text":"\\b(?:clinics|customers) (?:read|view|access) each other['’]s (?:patient )?(?:data|records)\\b"}
         ]},
         {"none": [

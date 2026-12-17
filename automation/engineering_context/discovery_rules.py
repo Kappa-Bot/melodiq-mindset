@@ -347,6 +347,11 @@ def _matches(condition: dict, text: str, paths: tuple[str, ...]) -> bool:
     return not any(outcomes)
 
 
+def matches_clause(condition: dict, positive: str) -> bool:
+    """Keep the positive target and its exclusions in the same normalized clause."""
+    return any(_matches(condition, clause.strip(), ()) for clause in positive.split(";") if clause.strip())
+
+
 def evaluate_rules(task: str, changed_paths: tuple[str, ...] = (), registry: dict | None = None) -> tuple[set[str], list[dict]]:
     registry = registry if registry is not None else load_registry()
     validate_registry(registry)
@@ -369,7 +374,7 @@ def evaluate_rules(task: str, changed_paths: tuple[str, ...] = (), registry: dic
             # Each action must satisfy its own positive target AND exclusions.
             # Combining one clause's verb with another's target/negative check
             # creates both false refactors and silently missed code changes.
-            return any(_matches(rule["when"], clause.strip(), ()) for clause in candidate.split(";") if clause.strip())
+            return matches_clause(rule["when"], candidate)
         return _matches(rule["when"], candidate, paths)
 
     for rule in registry["rules"]:
