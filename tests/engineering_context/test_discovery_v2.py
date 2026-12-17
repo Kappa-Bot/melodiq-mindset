@@ -312,6 +312,59 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 self.assertIn("data-loss", d.risks)
                 self.assertTrue(d.state["migration"])
 
+    def test_visual_columns_do_not_request_migration_checks(self):
+        for task in (
+            "separación entre columnas", "separación visual entre columnas de la tabla",
+            "Ajusta el espacio entre las columnas de la cuadrícula",
+            "Ajusta el ancho de las columnas en la interfaz", "Diseño de dos columnas en móvil",
+            "Alinea las columnas del informe en PDF", "Adjust spacing between grid columns",
+            "Adjust column spacing and column gap in the grid", "Adjust the column gap on mobile",
+            "Adjust the CSS grid column gap", "Resize the columns in the UI",
+            "Two-column responsive layout", "Align the columns in the PDF",
+            "Adjust the column width of this HTML table", "No migres la base de datos; ajusta el espacio entre columnas",
+        ):
+            with self.subTest(task=task):
+                descriptor = describe_task(task, EMPTY, ("src/layout.css",))
+                self.assertNotIn("schema-change", descriptor.archetypes)
+                self.assertNotIn("migration", descriptor.operations)
+                self.assertNotIn("data-loss", descriptor.risks)
+                self.assertFalse(descriptor.state["migration"])
+                self.assertNotIn("migration-validation", build_repo_route(EMPTY, descriptor)["verification"])
+
+    def test_visual_column_exceptions_preserve_durable_changes(self):
+        for task, paths in (
+            ("Drop the legacy column", ()),
+            ("Elimina la columna antigua", ()),
+            ("ALTER TABLE items ADD COLUMN width integer", ()),
+            ("Add column gap to orders", ()),
+            ("Add the column gap to the orders table", ()),
+            ("Make column spacing nullable in orders", ()),
+            ("Set the default for column layout to 'compact' in orders", ()),
+            ("COMMENT ON COLUMN layout.width IS 'Display width'", ()),
+            ("ADD COLUMN width INTEGER DEFAULT 0 in UI", ()),
+            ("CHANGE COLUMN width height INTEGER on mobile", ()),
+            ("Increase column width from CHAR(16) to CHAR(32) for the mobile app", ()),
+            ("Adjust column width in the UI and change its type to BIGINT", ()),
+            ("Ajusta el ancho de las columnas en la interfaz y cambia el tipo a INT", ()),
+            ("Reduce the column width in PostgreSQL", ()),
+            ("Ajusta el ancho de las columnas en la base de datos", ()),
+            ("Adjust grid column spacing and drop the legacy column", ()),
+            ("Ajusta la separación entre columnas y elimina la columna antigua", ()),
+            ("Adjust column spacing and backfill the owner column", ()),
+            ("Spacing between columns; review the migration", ()),
+            ("Ajusta el espacio entre columnas", ("db/migrations/001.sql",)),
+            ("Adjust column spacing", ("prisma/schema.prisma",)),
+        ):
+            with self.subTest(task=task, paths=paths):
+                descriptor = describe_task(task, EMPTY, paths)
+                self.assertIn("schema-change", descriptor.archetypes)
+                self.assertIn("data-loss", descriptor.risks)
+                self.assertTrue(descriptor.state["migration"])
+                self.assertIn("migration-validation", build_repo_route(EMPTY, descriptor)["verification"])
+                if paths:
+                    self.assertTrue(any(e.get("rule_id") == "migration-path" and e["source"] == "change-structure"
+                                        for e in descriptor.evidence))
+
     def test_api_contract_schema_does_not_erase_or_invent_database_migrations(self):
         for task, changed, migration in (
             ("Verify input validation and compatible error semantics for a changed API request schema", (), False),

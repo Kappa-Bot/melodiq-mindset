@@ -295,7 +295,27 @@
     {"id":"code-path","when":{"path":"^(?!.*(?:^|/)(?:docs?|documentation|examples?|fixtures?|__fixtures__|node_modules|vendor|generated|dist|build|\\.next|coverage)/)(?!.*\\.(?:d|generated)\\.ts$).+\\.(?:py|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|java|kt|swift|c|cc|cpp|cs|php|vue|svelte|css|scss|html|sql)$"},"emit":["archetype:code-change"]},
     {"id":"dependency-choice-text","scope":"clause","when":{"all":[{"text":"\\b(?:dependency|dependencies|dependencias?|librerias?|libraries|library|packages?|paquetes?|npm package|pip package)\\b"},{"text":"\\b(?:choose|select|pick|evaluate|evalua\\w*|elige|elegir|escoge|compar\\w*|replace|sustitu\\w*|upgrade|actualiz\\w*|install|instala\\w*|add|anad\\w*|decide|decision|revis\\w*|review)\\b"},{"none":[{"text":"^(?:document\\w*|documenta\\w*|explain|explica\\w*|read|lee)\\b.*\\b(?:handbook|readme|docs|documentation|documentacion)\\b"},{"text":"^(?:review|revisa\\w*|audit\\w*|inspect|update|actualiza\\w*)\\b.{0,75}\\b(?:documentation|documentacion|docs|readme|handbook)\\b"}]}]},"emit":["archetype:dependency-selection"]},
     {"id":"dependency-manifest-path","when":{"path":"^(?!.*(?:^|/)(?:node_modules|vendor|dist|build|docs?|documentation|examples?|fixtures?|__fixtures__|generated|coverage|\\.next)/)(?:.+/)?(?:package\\.json|(?:package-lock\\.json|pnpm-(?:lock|workspace)\\.yaml|yarn\\.lock)|pyproject\\.toml|requirements[^/]*\\.txt|poetry\\.lock|uv\\.lock|cargo\\.toml|cargo\\.lock|go\\.mod|go\\.sum|gemfile(?:\\.lock)?|pom\\.xml|build\\.gradle(?:\\.kts)?)$"},"emit":["archetype:dependency-selection"]},
-    {"id":"schema-change","scope":"clause","when":{"any":[{"text":"\\b(?:migrat(?:e|es|ion|ions|ing)|migra(?:r|cion|ciones|mos)?|migres|column(?:a|as|s)?|archived_at)\\b"},{"text":"\\b(?:(?:database|db|postgres(?:ql)?|mysql|mariadb|sqlite|sql server)[\\s-]+schema(?!\\.org| markup)|esquema\\s+(?:(?:de|del)\\s+(?:(?:la|el)\\s+)?)?(?:bases?\\s+de\\s+datos|postgres(?:ql)?|mysql|mariadb|sqlite|sql server))\\b"},{"all":[{"text":"\\b(?:schema(?!\\.org| markup)|esquema)\\b"},{"none":[{"text":"\\b(?:(?:request|response)(?:[\\s-]+(?:body|payload))?[\\s-]+schema(?!\\.org| markup)|api[\\s-]+(?:(?:input|output|validation|payload)[\\s-]+)?schema(?!\\.org| markup)|schema\\s+(?:for|of)\\s+(?:(?:the|an?)\\s+)?(?:(?:http|api)\\s+){0,2}(?:requests?|responses?)|esquema\\s+(?:de|del|para)\\s+(?:(?:la|el|las|los|una?)\\s+)?(?:solicitud(?:es)?|peticion(?:es)?|respuestas?|api)|esquema\\s+de\\s+validacion\\s+(?:de|del|para)\\s+(?:(?:la|el)\\s+)?api)\\b"}]}]}]},"emit":["operation:migration","capability:persistence","surface:database","state:migration","state:durable-change","archetype:schema-change","risk:data-loss","risk:compatibility"]},
+    {
+      "id": "schema-change",
+      "scope": "clause",
+      "when": {"any": [
+        {"text":"\\b(?:migrat(?:e|es|ion|ions|ing)|migra(?:r|cion|ciones|mos)?|migres|archived_at)\\b"},
+        {"all": [
+          {"text":"\\bcolumn(?:a|as|s)?\\b"},
+          {"none": [
+            {"text":"^(?:(?:adjust|increase|reduce|fix|change)\\s+(?:the\\s+)?)?(?:(?:css\\s+)?grid\\s+)?column[- ](?:spacing|gap|gutter)(?:\\s+and\\s+(?:the\\s+)?column[- ](?:spacing|gap|gutter))?(?:\\s+(?:in|on|for)\\s+(?:the\\s+)?(?:grid|ui|layout|screen|mobile|desktop|tablet))?[.?!]?$"},
+            {"text":"^(?:(?:adjust|increase|reduce|fix|change|review|check)\\s+(?:the\\s+)?)?(?:spacing|gap|space|gutter)\\s+between\\s+(?:the\\s+)?(?:grid\\s+)?columns(?:\\s+(?:in|on|for)\\s+(?:the\\s+)?(?:grid|ui|layout|screen|mobile|desktop|tablet|(?:html\\s+)?table))?[.?!]?$"},
+            {"text":"^(?:(?:ajustar?|aumentar?|reduc(?:e|ir)|corregir|corrige|cambiar?|revisar?)\\s+(?:(?:la|el)\\s+)?)?(?:separacion|espacio|espaciado|hueco|distancia)(?:\\s+visual)?\\s+entre\\s+(?:las\\s+)?columnas(?:\\s+(?:de|en|para)\\s+(?:la\\s+)?(?:cuadricula|tabla(?:\\s+html)?|pantalla|interfaz|movil|escritorio|tableta))?[.?!]?$"},
+            {"text":"^(?:(?:two|three|four|\\d+)[- ]column\\s+(?:responsive\\s+)?layout|diseno\\s+de\\s+(?:dos|tres|cuatro|\\d+)\\s+columnas)(?:\\s+(?:en|on)\\s+(?:movil|escritorio|tableta|mobile|desktop|tablet))?[.?!]?$"},
+            {"text":"^(?:(?:align|resize)\\s+(?:the\\s+)?columns|(?:adjust|increase|reduce|fix)\\s+(?:the\\s+)?column[- ]width)\\s+(?:in|of|on|for)\\s+(?:(?:this|the)\\s+)?(?:ui|grid|pdf|mobile|screen|html\\s+table)[.?!]?$"},
+            {"text":"^(?:alinear?\\s+(?:las\\s+)?columnas|(?:ajustar?|aumentar?|reduc(?:e|ir))\\s+(?:el\\s+)?(?:ancho|anchura)\\s+de\\s+(?:las\\s+)?columnas)\\s+(?:en|de|del)\\s+(?:la\\s+)?(?:interfaz|cuadricula|(?:informe\\s+en\\s+)?pdf|movil|pantalla|tabla\\s+html)[.?!]?$"}
+          ]}
+        ]},
+        {"text":"\\b(?:(?:database|db|postgres(?:ql)?|mysql|mariadb|sqlite|sql server)[\\s-]+schema(?!\\.org| markup)|esquema\\s+(?:(?:de|del)\\s+(?:(?:la|el)\\s+)?)?(?:bases?\\s+de\\s+datos|postgres(?:ql)?|mysql|mariadb|sqlite|sql server))\\b"},
+        {"all":[{"text":"\\b(?:schema(?!\\.org| markup)|esquema)\\b"},{"none":[{"text":"\\b(?:(?:request|response)(?:[\\s-]+(?:body|payload))?[\\s-]+schema(?!\\.org| markup)|api[\\s-]+(?:(?:input|output|validation|payload)[\\s-]+)?schema(?!\\.org| markup)|schema\\s+(?:for|of)\\s+(?:(?:the|an?)\\s+)?(?:(?:http|api)\\s+){0,2}(?:requests?|responses?)|esquema\\s+(?:de|del|para)\\s+(?:(?:la|el|las|los|una?)\\s+)?(?:solicitud(?:es)?|peticion(?:es)?|respuestas?|api)|esquema\\s+de\\s+validacion\\s+(?:de|del|para)\\s+(?:(?:la|el)\\s+)?api)\\b"}]}]}
+      ]},
+      "emit": ["operation:migration","capability:persistence","surface:database","state:migration","state:durable-change","archetype:schema-change","risk:data-loss","risk:compatibility"]
+    },
     {
       "id": "postgres-concurrent-index",
       "scope": "clause",
