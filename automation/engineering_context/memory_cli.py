@@ -88,14 +88,14 @@ def _public_recall(db, text: str, index: dict, *, reading: list[dict] | None = N
     from .discovery import search
     from .discovery_rules import owner_record_lookup
 
-    # Context normally supplements suggested reading with lexical matches.
+    # Context can supplement a selected reading, but cannot undo a public search miss.
     # Neither route can supply current product records from the public graph.
     needs_owner = owner_record_lookup(text)
     if reading is None:
         reading = search(index, text, limit=options["limit"])
         text = ""
     seeds = () if needs_owner else tuple(row["id"] for row in reading)
-    result = db.query("" if needs_owner else text, seeds=seeds, **_public_projection(index), **options)
+    result = db.query(text if seeds else "", seeds=seeds, **_public_projection(index), **options)
     if needs_owner and "reason" not in result:
         result["reason"] = "owner_source_required"
     return result

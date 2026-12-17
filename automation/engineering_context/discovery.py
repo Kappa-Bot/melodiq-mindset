@@ -10,7 +10,10 @@ import re
 from string import ascii_lowercase, ascii_uppercase
 
 from .canonical import stable_hash
-from .discovery_rules import normalize, owner_record_lookup, read_registry, validate_landmarks, validate_registry, validate_routes
+from .discovery_rules import (
+    matches_clause, normalize, owner_record_lookup, positive_text, read_registry,
+    validate_landmarks, validate_registry, validate_routes,
+)
 from .handbook_source import AGENT_CONTEXT_OPEN
 from .visual_directions import CATALOG_PATH as VISUAL_CATALOG_PATH, load_visual_catalog, parse_visual_catalog
 
@@ -499,14 +502,17 @@ def _taxonomy_topics(taxonomy: dict) -> list[dict]:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{location}.{field} must be a nonblank string")
         for field, values in (("artifacts", topic.get("artifacts")), ("aliases", topic.get("aliases", [])),
-                              ("match_all", topic.get("match_all", []))):
+                              ("match_all", topic.get("match_all", [])), ("match_exact", topic.get("match_exact", [])),
+                              ("ambiguous_terms", topic.get("ambiguous_terms", []))):
             if not isinstance(values, list):
                 raise ValueError(f"{location}.{field} must be a list")
             for member_index, value in enumerate(values):
                 if not isinstance(value, str):
                     raise ValueError(f"{location}.{field}[{member_index}] must be a string")
-                if field == "match_all" and len(set(_terms(value))) < 2:
-                    raise ValueError(f"{location}.match_all[{member_index}] needs at least two distinct search terms")
+                if field in {"match_all", "match_exact"} and len(set(_terms(value))) < 2:
+                    raise ValueError(f"{location}.{field}[{member_index}] needs at least two distinct search terms")
+                if field == "ambiguous_terms" and _terms(value) != [value]:
+                    raise ValueError(f"{location}.{field}[{member_index}] needs one normalized search term")
     return [topic | {"artifacts": list(dict.fromkeys(topic["artifacts"]))} for topic in topics]
 
 
@@ -536,7 +542,13 @@ def build_discovery(
     documents, nodes, edges = [], [], list(declared_edges)
     related_links: list[tuple[str, Path, str]] = []
     aliases = {}
+    clause_rules = {row["id"] for row in registries.get("rules.v1.json", {}).get("rules", [])
+                    if row.get("scope") == "clause"}
     for topic in topics:
+        if "match_clause" in topic and (
+            not isinstance(topic["match_clause"], str) or topic["match_clause"] not in clause_rules
+        ):
+            raise ValueError(f"taxonomy.v1.json: {topic['id']}.match_clause requires a known clause-scoped rule")
         nodes.append({"id": "topic:" + topic["id"], "type": "topic", "title": topic["title"]})
         for artifact in topic["artifacts"]:
             aliases.setdefault(artifact, []).extend([topic["title"], *topic.get("aliases", [])])
@@ -646,6 +658,38 @@ def build_discovery(
     return result
 
 
+def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
+    """Resolve navigation hints from this snapshot, independently of lexical scores."""
+    focused = set()
+    rule_hits = {}
+    shortcuts = set()
+    incidental = {}
+    for topic in index.get("topics", []):
+        groups = [tokens]
+        if not historical and "match_clause" in topic:
+            # A shortcut cannot join terms across actions or restore an excluded instruction.
+            rule = topic["match_clause"]
+            condition = next((node["condition"] for node in index["nodes"] if node["id"] == "rule:" + rule), None)
+            if condition is None:
+                raise ValueError(f"missing discovery clause rule: {rule}")
+            positive = normalize(positive_text(query))
+            groups = [set(_terms(part)) for part in positive.split(";") if part.strip()]
+            if matches_clause(condition, positive):
+                for artifact in topic["artifacts"]:
+                    rule_hits.setdefault(artifact, rule)
+        if not historical and topic.get("ambiguous_terms"):
+            # Keep raw aliases for local and historical lookup. A current hit
+            # needs evidence beyond these terms and any excluded instructions.
+            weak = set(topic["ambiguous_terms"]) | tokens.difference(*groups)
+            for artifact in topic["artifacts"]:
+                incidental.setdefault(artifact, set()).update(weak)
+        if any(group.issuperset(terms) for terms in map(_terms, topic.get("match_all", [])) for group in groups):
+            focused.update(topic["artifacts"])
+        if any(set(terms) in groups for terms in map(_terms, topic.get("match_exact", []))):
+            shortcuts.update(topic["artifacts"])
+    return focused | shortcuts | rule_hits.keys(), rule_hits, shortcuts, incidental
+
+
 def search(index: dict, query: str, *, limit: int = 8, historical: bool = False) -> list[dict]:
     if not historical and owner_record_lookup(query):
         return []
@@ -653,11 +697,7 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
     tokens = set(_terms(query))
     query_terms = sorted(tokens)
     long_query = tokens if len(query_terms) >= 48 else None
-    # A full set of topic terms disambiguates a lexical match. Partial matches keep their ordinary rank.
-    focused = set()
-    for topic in index.get("topics", []):
-        if any(tokens.issuperset(_terms(phrase)) for phrase in topic.get("match_all", [])):
-            focused.update(topic["artifacts"])
+    focused, rule_hits, shortcuts, incidental = _topic_matches(index, query, tokens, historical)
     all_documents = index["documents"]
     hidden = set() if historical else {doc["id"] for doc in all_documents if doc["status"] in HISTORICAL}
     documents = [doc for doc in all_documents if doc["id"] not in hidden]
@@ -670,7 +710,7 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
             matched = [term for term in query_terms if term in terms]
         else:
             matched = sorted(long_query & terms)
-        if matched or doc["id"] == exact_id:
+        if matched or doc["id"] == exact_id or doc["id"] in rule_hits or doc["id"] in shortcuts:
             matches.append((doc, matched))
             for term in matched:
                 frequencies[term] += 1
@@ -683,6 +723,9 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
     average_length = max(1, avg)
     coverage_denominator = max(1, len(query_terms))
     for doc, matched in matches:
+        uid = doc["id"]
+        if uid in incidental and uid != exact_id and uid not in focused and incidental[uid].issuperset(matched):
+            continue
         score = 0.0
         if matched:
             document_norm = 1.2 * (0.25 + 0.75 * doc["length"] / average_length)
@@ -695,10 +738,17 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
         hit = {key: doc[key] for key in ("id", "title", "path", "kind", "status", "excerpt")}
         hit.update((key, doc[key]) for key in (*REVIEW_FIELDS, "applies_to", "source_hash") if key in doc)
         hit["amended_by"] = [artifact for artifact in doc["amended_by"] if artifact not in hidden]
-        results.append(hit | {"score": round(score, 6), "matched_terms": matched, "method": "local-lexical-bm25"})
+        method = "local-lexical-bm25"
+        if uid in rule_hits:
+            hit["matched_rule"] = rule_hits[uid]
+            if not matched:
+                method = "clause-rule"
+        elif uid in shortcuts and not matched:
+            method = "topic-keywords"
+        results.append(hit | {"score": round(score, 6), "matched_terms": matched, "method": method})
     # Navigation priorities never change the BM25 score or turn a match into authority.
-    results.sort(key=lambda result: (result["id"] != exact_id, result["id"] not in focused,
-                                     -result["score"], result["id"]))
+    results.sort(key=lambda result: (result["id"] != exact_id, result["id"] not in rule_hits,
+                                     result["id"] not in focused, -result["score"], result["id"]))
     return results[:max(0, min(limit, 100))]
 
 

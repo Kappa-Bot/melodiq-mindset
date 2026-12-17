@@ -80,6 +80,9 @@ class DiscoveryRoutingTests(unittest.TestCase):
             self.assertIn("security-authorization-negative-cases", context["capsule"]["required_evidence"])
 
     def test_customer_isolation_routes_to_existing_negative_checks_without_granting_actions(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
         for task in ("aislamiento entre clientes de Core", "aislamiento entre clínicas dentales",
                      "Revisa la separación de datos entre clinicas", "aislamiento de datos entre clientes",
                      "isolation between dental practices", "Check data isolation across clinics",
@@ -87,6 +90,9 @@ class DiscoveryRoutingTests(unittest.TestCase):
                      "Revisa que una clínica no pueda leer los registros de otra clínica",
                      "Revisa el acceso a expedientes de otras clínicas",
                      "Can clinics access each other's records?",
+                     "Can one clinic access the records of another clinic?",
+                     "Can clinics access records from other clinics?",
+                     "Verify a customer cannot read data from another customer",
                      "Verify a clinic cannot read another clinic's records",
                      "Verify that one clinic cannot read another clinic's patient records",
                      "Review the data isolation between clinics in the waiting room dashboard",
@@ -94,6 +100,9 @@ class DiscoveryRoutingTests(unittest.TestCase):
             with self.subTest(task=task):
                 descriptor = describe_task(task, EMPTY)
                 self.assertTrue({"authorization", "tenant-isolation"}.issubset(descriptor.risks))
+                hit = search(index, task, limit=1)[0]
+                self.assertEqual(hit["id"], "pat-authorization-privileged-boundaries")
+                self.assertEqual(hit.get("matched_rule"), "customer-data-isolation")
                 self.assertTrue(descriptor.boundaries["privileged"])
                 self.assertNotIn("mutation", descriptor.operations)
                 self.assertFalse(descriptor.state["migration"])
@@ -104,8 +113,17 @@ class DiscoveryRoutingTests(unittest.TestCase):
                     item["label"] for item in route["unresolved"]))
 
     def test_customer_isolation_excludes_physical_spacing_and_out_of_scope_reviews(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
         for task in ("precio de Agurto", "Library portfolio", "modelo de precios de una clínica",
                      "separación visual entre clínicas dentales", "aislamiento acústico entre clínicas",
+                     "separación entre columnas", "aislamiento térmico entre clientes",
+                     "No revisar el aislamiento entre clientes de Core", "aislamiento de pacientes en una clínica",
+                     "Do not review tenant isolation in Core", "No revisar permisos de los clientes; comparar precios",
+                     "Translate 'Can one clinic access the records of another clinic?' into French",
+                     "Can clinics access records from other departments?", "Can one clinic read its own patient records?",
+                     "aislamiento; clientes",
                      "Revisa el aislamiento respiratorio entre clínicas", "sound isolation between dental practices",
                      "physical isolation between clinics", "data isolation between tests", "dental isolation techniques",
                      "Review patient isolation between clinics", "aislamiento entre clientes en la sala de espera",
@@ -120,6 +138,7 @@ class DiscoveryRoutingTests(unittest.TestCase):
                      "Review data isolation; compare prices between clinics"):
             with self.subTest(task=task):
                 self.assertNotIn("tenant-isolation", describe_task(task, EMPTY).risks)
+                self.assertNotIn("pat-authorization-privileged-boundaries", [h["id"] for h in search(index, task, limit=1)])
         single = describe_task("Review the permissions for the receptionist at a single clinic", EMPTY)
         self.assertEqual(build_repo_route(EMPTY, single)["verification"], ["authorization-negative"])
 
@@ -132,13 +151,46 @@ class DiscoveryRoutingTests(unittest.TestCase):
                       "separación de datos entre clientes", "acceso a expedientes de otras clínicas",
                       "data isolation between dental practices", "data separation between customer accounts",
                       "isolation between customers in Core", "clinic data isolation",
-                      "Can clinics access each other's records?"):
+                      "Can clinics access each other's records?", "aislamiento clientes Core", "separación datos clínicas",
+                      "tenant isolation in Core", "aislamiento entre tenants", "cross-tenant access",
+                      "How to prevent cross-tenant access?", "permisos de clientes",
+                      "separación visual entre clínicas; revisa el aislamiento entre clientes",
+                      "Do not review physical isolation; check customer data separation"):
             with self.subTest(query=query):
                 self.assertEqual(search(index, query, limit=1)[0]["id"], owner)
         for query in ("dental clinic pricing", "precios de una clínica", "customer pricing", "dental practices",
                       "copia de seguridad de datos"):
             with self.subTest(query=query):
                 self.assertNotIn(owner, [hit["id"] for hit in search(index, query, limit=1)])
+
+    def test_customer_isolation_priority_uses_the_selected_index_and_retains_lexical_evidence(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pat-authorization-privileged-boundaries"
+        query = "isolation between dental practices"
+        hit = search(index, query, limit=1)[0]
+        self.assertEqual(hit["id"], owner)
+        self.assertEqual(hit["matched_terms"], ["isolation"])
+        historical = search(index, query, historical=True, limit=100)
+        self.assertNotIn("matched_rule", next(row for row in historical if row["id"] == owner))
+        spanish = search(index, "Revisa que una clínica no pueda leer los registros de otra clínica", limit=1)[0]
+        self.assertEqual((spanish["id"], spanish["score"], spanish["matched_terms"]), (owner, 0, []))
+        self.assertEqual(spanish["method"], "clause-rule")
+        shortcut = search(index, "separación datos clínicas", limit=1)[0]
+        self.assertEqual((shortcut["id"], shortcut["method"], shortcut["score"]), (owner, "topic-keywords", 0))
+        mixed = search(index, "isolation between dental practices; reduced motion navigation", limit=2)
+        self.assertEqual([row["id"] for row in mixed], [owner, "pat-interaction-continuity"])
+        self.assertEqual(search(index, owner.upper(), limit=1)[0]["id"], owner)
+        self.assertNotIn(owner, [r["id"] for r in search(index, "separación entre columnas")])
+        self.assertIn(owner, [r["id"] for r in search(index, "separación entre columnas", historical=True)])
+        self.assertIn(owner, [r["id"] for r in search(index, "separación de permisos entre roles")])
+        rule = next(row for row in index["nodes"] if row["id"] == "rule:customer-data-isolation")
+        rule["condition"] = {"text": "synthetic retrieval"}
+        fallback = next(row for row in search(index, query, limit=100) if row["id"] == owner)
+        self.assertNotIn("matched_rule", fallback)
+        self.assertEqual(fallback["score"], hit["score"])
+        self.assertEqual(search(index, "synthetic retrieval", limit=1)[0]["id"], owner)
 
     def test_unmatched_product_questions_point_to_root_instructions_without_copying_them(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1878,6 +1930,11 @@ class KnowledgeDiscoveryTests(unittest.TestCase):
                 ([{**first, "match_all": "wide match"}], "topics[0].match_all must be a list"),
                 ([{**first, "match_all": ["de la"]}], "topics[0].match_all[0] needs at least two distinct search terms"),
                 ([{**first, "match_all": ["model model"]}], "topics[0].match_all[0] needs at least two distinct search terms"),
+                ([{**first, "match_exact": ["de la"]}], "topics[0].match_exact[0] needs at least two distinct search terms"),
+                ([{**first, "match_exact": "one topic"}], "topics[0].match_exact must be a list"),
+                ([{**first, "ambiguous_terms": ["two terms"]}], "topics[0].ambiguous_terms[0] needs one normalized search term"),
+                ([{**first, "match_clause": []}], "topic-one.match_clause requires a known clause-scoped rule"),
+                ([{**first, "match_clause": "unknown"}], "topic-one.match_clause requires a known clause-scoped rule"),
             ):
                 with self.subTest(topics=topics):
                     path.write_text(json.dumps({"topics": topics}), encoding="utf-8")
@@ -1890,6 +1947,13 @@ class KnowledgeDiscoveryTests(unittest.TestCase):
                 build_discovery(root)
             path.write_text(json.dumps({"topics": [second, first]}), encoding="utf-8")
             self.assertEqual(build_discovery(root)["topics"], [second, first])
+
+            path.write_text(json.dumps({"topics": [{**first, "match_clause": "paths"}]}), encoding="utf-8")
+            rules = {"schema": "discovery-rules/v1", "rules": [
+                {"id": "paths", "when": {"path": "example"}, "emit": ["risk:example"]}]}
+            (path.parent / "rules.v1.json").write_text(json.dumps(rules), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "requires a known clause-scoped rule"):
+                build_discovery(root)
 
     def test_search_amendments_use_the_same_distinct_relationships_as_the_graph(self):
         from automation.engineering_context.discovery import build_discovery, search
