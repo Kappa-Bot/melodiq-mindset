@@ -93,6 +93,16 @@ class CognitionTests(FixtureStore):
         self.assertEqual(self.run_case("recall", {}, "internal-bridge", access=BETA)["sources"],
                          [{"id": "internal-bridge", "key": "internal-bridge", "status": "UNAVAILABLE"}])
 
+    def test_impact_requires_review_for_a_visible_contradictory_route(self):
+        self.register("prior")
+        self.register("new", scope="lab.alpha", facts=(relation("new", "contradicts", "prior", "change.md"),))
+        case = {"subject": "prior", "target": "new", "relations": ["contradicts"]}
+        self.assertEqual(self.run_case("impact", case, access=BETA)["result"]["status"], "UNAVAILABLE")
+        result = self.run_case("impact", case, access=ALPHA)["result"]
+        self.assertEqual(result["status"], "CONTRADICTORY")
+        self.assertTrue(result["metacognition"]["review_required"])
+        self.assertEqual(result["route"][0]["evidence"], "change.md")
+
     def test_temporal_fact_intervals_and_competing_claims(self):
         facts = (
             Fact("prior", "release-gate", "has_value", value="amber", evidence="old.md", valid_until=TODAY),

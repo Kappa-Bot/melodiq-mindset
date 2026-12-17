@@ -3,10 +3,10 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.0"
+version: "1.1"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
-last_verified: 2026-12-01
+last_verified: 2026-12-17
 review_due: 2027-03-01
 ---
 
@@ -20,17 +20,25 @@ From the canonical checkout, use Python 3.10+ with its standard SQLite module. I
 
 ```text
 python -m automation.engineering_context memory sync --root . --db PATH
-python -m automation.engineering_context memory query --db PATH --text "retention privacy" --limit 5
-python -m automation.engineering_context memory trace --db PATH --text ref-melodiq-memory --target gov-knowledge-promotion
+python -m automation.engineering_context memory query --db PATH --root . --text "tenant isolation in Core" --limit 5
+python -m automation.engineering_context memory trace --db PATH --id ref-melodiq-memory --target gov-knowledge-promotion
 python -m automation.engineering_context memory impact --db PATH --text gov-knowledge-promotion --depth 2
 python -m automation.engineering_context memory history --db PATH --source mindset:ref-melodiq-memory
 ```
 
-By default, sync verifies the whole compiled snapshot against the underlying Handbook. For an already verified artifact, `--sha256` can pin the exact bytes of `machine-readable/compiled/discovery.json` and skip source recompilation. Obtain the expected digest from the trusted snapshot receipt. A checksum confirms identity with that receipt.
+For current public guidance, use `query --root . --text` from the selected checkout. It ranks the first `--limit` candidates with Handbook search and reads their visible records in that order. Check the source locator, version, scope and review date before applying an answer. Missing, withdrawn or kind-filtered candidates leave gaps. Only the public Mindset collection participates, including during graph expansion.
+
+Both this query and context recall check the index revision and every live public Mindset source fingerprint in one database read transaction. A mismatch anywhere in that collection returns `UNAVAILABLE` with `canonical_index_differs`, even if a backdated correction left the index marker intact. Verify the intended snapshot before explicitly syncing it.
+
+Both `sync --root` and `query --root` verify the compiled snapshot against the local Handbook by default. For an already verified artifact, add `--sha256 DIGEST` from a trusted snapshot receipt to pin the bytes of `machine-readable/compiled/discovery.json` and skip source recompilation. A pin establishes identity with that receipt. Neither mode checks the remote or updates the checkout.
+
+Omit `--root` for local lexical lookup, an exact `--id`, a time cutoff, historical entries or an explicitly authorized local scope. For example, `memory query --db PATH --text "retention privacy"` searches the selected database directly.
 
 Use `context --memory-db PATH --memory-bytes 4096` on an existing context command to add a recall block. It uses only approved public Mindset projections and requires the same discovery index identity as the context capsule. Query results include the reason for retrieval, the exact source locator, a source revision, a fingerprint and verification state. The base router keeps its own applicability and authority checks.
 
-`--as-of` selects valid time and `--known-at` selects knowledge recorded by a point in time. Both accept UTC dates or timezone-qualified instants. `--historical` additionally includes draft and historical catalog entries from the selected snapshot, with their lifecycle visible. Check `history` for available recorded versions before choosing a cutoff. Use `--id` for an exact match, `--relation` to narrow edges and `--direction in` to find dependants. A response reports `COMPLETE` for a closed exact lookup or path, `PARTIAL` for search, expansion or a reached bound, `CONTRADICTORY` when visible evidence conflicts, and `UNAVAILABLE` when the selected projection cannot support the read. A found path is evidence of those hops. Reachability beyond its bounds needs another source or question.
+`--as-of` selects valid time and `--known-at` selects knowledge recorded by a point in time. Both accept UTC dates or timezone-qualified instants. `--historical` additionally includes draft and historical catalog entries from the selected snapshot, with their lifecycle visible. Check `history` for available recorded versions before choosing a cutoff.
+
+For `trace`, supply exact start and destination IDs. An empty destination is invalid. Use `--relation` to narrow edges and `--direction in` to find dependants. A response reports `COMPLETE` for a closed exact lookup or path, `PARTIAL` for search, expansion or a reached bound, and `UNAVAILABLE` when the projection cannot support the read. Visible conflicting evidence takes precedence. A returned `contradicts` hop yields `CONTRADICTORY` and triggers review in Cognition impact. Check `bounds` even then. A truncated path proves only the returned hops.
 
 ## Sources and lifecycle
 

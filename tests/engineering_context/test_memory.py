@@ -1,8 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
+import io
+import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -13,7 +15,9 @@ from automation.engineering_context.canonical import canonical_json
 from automation.engineering_context.memory_cli import contextual_recall
 from automation.engineering_context.memory_contract import Access, Fact, Node, Projection, relation
 from automation.engineering_context.memory_federation import CORE_READ_TOOL, read_references
-from automation.engineering_context.memory_sources import MINDSET_INDEX_SOURCE, genesis_projections, public_catalog
+from automation.engineering_context.memory_sources import (
+    MINDSET_INDEX_SOURCE, genesis_projections, mindset_projections, public_catalog,
+)
 from automation.engineering_context.memory_store import MemoryStore
 
 EARLY = "2026-01-03"
@@ -36,6 +40,140 @@ class MemoryStoreTests(unittest.TestCase):
         self.time = EARLY
         self.db = MemoryStore(self.path, writable=True, clock=lambda: self.time)
         self.addCleanup(self.db.__exit__)
+
+    def run_memory(self, *args):
+        from automation.engineering_context.cli import main
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = main(["memory", *args, "--db", str(self.path)])
+        return code, json.loads(output.getvalue())
+
+    def test_trace_requires_a_destination_and_never_falls_back_to_search(self):
+        self.db.sync([source("a", Node("rule:a", "procedural", "Evidence"))])
+        for flag, text in (("--id", "rule:a"), ("--text", "Evidence")):
+            for target in ("", "   "):
+                with self.subTest(flag=flag, target=target):
+                    code, response = self.run_memory("trace", flag, text, "--target", target, "--depth", "0")
+                    self.assertEqual((code, response["status"]), (2, "UNAVAILABLE"))
+                    self.assertFalse(response.get("nodes"))
+        self.assertEqual(self.db.query("rule:a", target="rule:a")["status"], "COMPLETE")
+        self.assertEqual(self.db.query("rule:a", target="absent")["status"], "UNAVAILABLE")
+        self.assertEqual(self.db.query("Evidence")["nodes"][0]["reason"], "lexical")
+
+    def test_trace_reports_only_visible_conflicts_on_the_returned_path(self):
+        a, b, c = (Node(key, "semantic", key) for key in ("a", "b", "c"))
+        self.db.sync([source("nodes", a, b, c, facts=(relation("a", "requires", "b", "first"),)),
+                      source("scoped", facts=(relation("b", "contradicts", "c", "second"),), scope="team.alpha")])
+        for start, target, direction in (("a", "c", "out"), ("c", "a", "in")):
+            with self.subTest(direction=direction):
+                options = dict(target=target, direction=direction, depth=2)
+                denied = self.db.query(start, access=BETA, **options)
+                self.assertEqual((denied["status"], denied["route"]), ("UNAVAILABLE", []))
+                filtered = self.db.query(start, access=ALPHA, relations=("requires",), **options)
+                self.assertEqual(filtered["status"], "UNAVAILABLE")
+                found = self.db.query(start, access=ALPHA, **options)
+                self.assertEqual(found["status"], "CONTRADICTORY")
+                self.assertEqual({edge["evidence"] for edge in found["route"]}, {"first", "second"})
+                short = self.db.query(start, access=ALPHA, byte_budget=1800, **options)
+                self.assertIn("context_bytes", short["bounds"])
+                self.assertEqual(len(short["route"]), 1)
+                self.assertEqual(short["status"], "PARTIAL" if direction == "out" else "CONTRADICTORY")
+        self.assertEqual(self.db.query("a", target="b", depth=1, access=ALPHA)["status"], "COMPLETE")
+
+    def test_trace_never_emits_an_edge_without_the_starting_node(self):
+        first = Node("a", "semantic", "First", "x" * 1000)
+        last = Node("b", "semantic", "Last")
+        self.db.sync([source("nodes", first, last, facts=(relation("a", "contradicts", "b", "proof"),))])
+        result = self.db.query("a", target="b", depth=1, byte_budget=1200)
+        self.assertEqual((result["status"], result["nodes"], result["route"]), ("PARTIAL", [], []))
+        self.assertIn("context_bytes", result["bounds"])
+
+    def handbook(self, guide="Tenant isolation", other="Operations"):
+        from automation.engineering_context.discovery import build_discovery
+
+        root = self.path.parent
+        compiled = root / "machine-readable" / "compiled"
+        compiled.mkdir(parents=True, exist_ok=True)
+        (root / "guide.md").write_text(f"# {guide}\n", encoding="utf-8")
+        (root / "other.md").write_text(f"# {other}\n", encoding="utf-8")
+        (compiled.parent / "catalog.yaml").write_text(
+            "documents:\n" + "".join(f"  - id: {key}\n    kind: entrypoint\n    path: {key}.md\n"
+                                      "    status: active\n    applies_to: [all]\n" for key in ("guide", "other")),
+            encoding="utf-8")
+        index = build_discovery(root)
+        raw = canonical_json(index).encode()
+        (compiled / "discovery.json").write_bytes(raw)
+        return index, sha256(raw).hexdigest()
+
+    def test_verified_memory_query_uses_the_pinned_public_order_without_lexical_backfill(self):
+        index, pin = self.handbook()
+        entries = mindset_projections(index, observed=EARLY, effective=EARLY)
+        marker = next(item for item in entries if item.source == MINDSET_INDEX_SOURCE)
+        outside = source("external", Node("local", "semantic", "Tenant isolation"),
+                         facts=(relation("local", "requires", "guide", "external-link"),))
+        self.db.sync([item for item in entries if item != marker] + [outside])
+        options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--text", "tenant isolation")
+        self.assertEqual(self.run_memory(*options)[1]["reason"], "canonical_index_differs")
+        self.db.sync([marker])
+        code, result = self.run_memory(*options, "--depth", "1", "--direction", "in")
+        self.assertEqual((code, result["status"]), (0, "PARTIAL"))
+        self.assertEqual([(n["id"], n["reason"]) for n in result["nodes"]], [("guide", "mindset_route")])
+        self.assertFalse(result["facts"])
+        self.assertEqual(self.run_memory(*options, "--kind", "operational")[1]["nodes"], [])
+        self.assertEqual(self.run_memory(*options[:-1], "local")[1]["nodes"], [])
+        self.assertEqual(self.run_memory(*options[:-1], "memory:mindset-index")[1]["nodes"], [])
+        self.assertEqual(self.run_memory(*options, "--bytes", "512")[1]["bounds"], ["context_bytes"])
+        bad_pin = (*options[:4], "0" * 64, *options[5:])
+        self.assertEqual(self.run_memory(*bad_pin)[0], 2)
+        self.db.withdraw("mindset:guide", effective_at=LATE)
+        self.assertEqual(self.run_memory(*options)[1]["status"], "UNAVAILABLE")
+        self.assertEqual(self.run_memory("query", "--text", "tenant isolation")[1]["nodes"][0]["id"], "local")
+
+    def test_verified_memory_query_preserves_order_and_checks_relationships(self):
+        index, pin = self.handbook(guide="Isolation", other="Tenant isolation")
+        entries = mindset_projections(index, observed=EARLY, effective=EARLY)
+        self.db.sync(entries)
+        options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--text", "tenant isolation")
+        self.assertEqual([n["id"] for n in self.run_memory(*options)[1]["nodes"]], ["other", "guide"])
+        other = next(item for item in entries if item.source == "mindset:other")
+        self.db.sync([replace(other, revision="other-edges", effective_at=LATE,
+                              facts=(relation("other", "requires", "guide", "different-edge"),))])
+        _, response = self.run_memory(*options, "--depth", "1")
+        self.assertEqual(response["reason"], "canonical_index_differs")
+        self.assertFalse(response["facts"])
+
+    def test_verified_memory_query_rejects_mixed_effective_revisions_despite_a_matching_marker(self):
+        first, _ = self.handbook()
+        scheduled, _ = self.handbook(other="Later operations")
+        correction, _ = self.handbook(guide="Interim correction")
+        for index, at in ((first, EARLY), (scheduled, FUTURE), (correction, LATE)):
+            self.db.sync(mindset_projections(index, observed=EARLY, effective=at),
+                         collection="mindset", effective_at=at)
+        self.time = FUTURE
+        _, pin = self.handbook(other="Later operations")
+        marker = self.db.query("memory:mindset-index")["nodes"][0]
+        self.assertEqual(marker["provenance"]["revision"], scheduled["index_hash"])
+        self.assertEqual(self.db.query("guide")["nodes"][0]["title"], "Interim correction")
+        _, result = self.run_memory("query", "--root", str(self.path.parent), "--sha256", pin, "--text", "guide")
+        context = contextual_recall(self.path, "guide", scheduled, [{"id": "guide"}], 4096)
+        for output in (result, context):
+            self.assertEqual((output["status"], output["nodes"], output["facts"]), ("UNAVAILABLE", [], []))
+            self.assertEqual(output["reason"], "canonical_index_differs")
+
+    def test_verified_memory_query_rejects_mixed_scopes_and_invalid_controls(self):
+        options = ("query", "--root", str(self.path.parent), "--text", "policy")
+        with patch("automation.engineering_context.memory_sources.mindset_index") as loader:
+            for extra in (("--code-scope", "test"), ("--local-genesis",), ("--historical",),
+                          ("--as-of", EARLY), ("--known-at", EARLY), ("--sha256", "")):
+                with self.subTest(extra=extra):
+                    self.assertEqual(self.run_memory(*options, *extra)[0], 2)
+            self.assertEqual(self.run_memory(*options[:-1], "ñ" * 1025)[0], 2)
+            self.assertEqual(self.run_memory(*options[:-1], "  ")[0], 2)
+            self.assertEqual(self.run_memory(*options[:3], "--id", "guide")[0], 2)
+            self.assertEqual(self.run_memory(*options, "--limit", "21")[0], 2)
+            self.assertEqual(self.run_memory("query", "--text", "policy", "--sha256", "0" * 64)[0], 2)
+            loader.assert_not_called()
 
     def test_bitemporal_correction_expiry_and_retirement(self):
         old = source("doc", Node("rule:gate", "procedural", "Prior", valid_until=FUTURE))
@@ -182,15 +320,13 @@ class MemoryStoreTests(unittest.TestCase):
             self.db.query("x" * 2049)
 
     def test_context_is_explicit_and_must_match_the_public_projection(self):
-        marker = source(MINDSET_INDEX_SOURCE, Node("memory:mindset-index", "metamemory", "Index"),
-                        revision="compiled-a", collection="mindset")
-        current = source("governance", Node("ref:policy", "procedural", "Budget rule"), collection="mindset")
+        index, _ = self.handbook(guide="Budget rule")
         unselected = source("other", Node("private:lookalike", "procedural", "Budget unrelated"))
-        self.db.sync([marker, current, unselected])
-        good = contextual_recall(self.path, "budget", {"index_hash": "compiled-a"}, [{"id": "ref:policy"}], 4096)
-        self.assertEqual([x["id"] for x in good["nodes"]], ["ref:policy"])
+        self.db.sync([*mindset_projections(index, observed=EARLY, effective=EARLY), unselected])
+        good = contextual_recall(self.path, "budget", index, [{"id": "guide"}], 4096)
+        self.assertEqual([x["id"] for x in good["nodes"]], ["guide"])
         self.assertEqual(good["nodes"][0]["reason"], "mindset_route")
-        bad = contextual_recall(self.path, "budget", {"index_hash": "compiled-b"}, [], 4096)
+        bad = contextual_recall(self.path, "budget", self.handbook()[0], [], 4096)
         self.assertEqual(bad["reason"], "canonical_index_differs")
 
     def test_wrong_sqlite_schema_leaves_other_application_untouched(self):

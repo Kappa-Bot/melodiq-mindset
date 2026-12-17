@@ -73,29 +73,62 @@ def _access(args) -> Access:
     return Access(frozenset(scopes))
 
 
+def _public_projection(index: dict) -> dict:
+    from .memory_sources import MINDSET, MINDSET_INDEX_SOURCE, mindset_projections
+
+    timestamp = now()
+    entries = mindset_projections(index, observed=timestamp, effective=timestamp)
+    return {"collections": (MINDSET,), "required_revision": (MINDSET_INDEX_SOURCE, index["index_hash"]),
+            "expected_fingerprints": {entry.source: entry.fingerprint() for entry in entries}}
+
+
+def _mindset_route(args) -> dict:
+    from .discovery import search
+    from .memory_sources import mindset_index
+    from .memory_store import MAX_QUERY_BYTES
+
+    if (args.identity is not None or args.code_scope or args.local_genesis or args.historical
+            or args.as_of is not None or args.known_at is not None):
+        raise ValueError("Use --root with --text for current public Mindset documents only.")
+    if len(args.text.encode("utf-8")) > MAX_QUERY_BYTES or not 1 <= args.limit <= 20:
+        raise ValueError("memory query exceeds its input or traversal limits")
+    index = mindset_index(args.root, expected=args.sha256)
+    hits = search(index, args.text, limit=args.limit)
+    return {"seeds": tuple(hit["id"] for hit in hits), **_public_projection(index)}
+
+
 def _recall(args) -> dict:
     from .memory_store import MemoryStore
 
     with MemoryStore(args.db) as db:
         if args.memory_command == "history":
             return db.history(args.source, access=_access(args), limit=args.limit, byte_budget=args.bytes)
-        return db.query(args.identity or args.text, access=_access(args), as_of=args.as_of, known_at=args.known_at,
+        text = args.identity if args.identity is not None else args.text
+        if not text.strip():
+            raise ValueError("Provide a non-empty identifier or query text.")
+        route = {}
+        if args.memory_command == "query":
+            if args.sha256 is not None and (args.root is None or not args.sha256.strip()):
+                raise ValueError("Provide --root and a trusted discovery digest together.")
+            if args.root is not None:
+                route = _mindset_route(args)
+                text = ""  # Only the selected documents can seed recall, even on a miss.
+        return db.query(text, access=_access(args), as_of=args.as_of, known_at=args.known_at,
                         limit=args.limit, depth=args.depth, direction=args.direction,
                         relations=tuple(args.relation), kind=args.kind, historical=args.historical,
-                        byte_budget=args.bytes, target=getattr(args, "target", None), exact_only=bool(args.identity))
+                        byte_budget=args.bytes, target=getattr(args, "target", None),
+                        exact_only=args.identity is not None, **route)
 
 
 def contextual_recall(db_path: Path, text: str, index: dict, reading: list[dict], budget: int) -> dict:
     import sqlite3
 
-    from .memory_sources import MINDSET_INDEX_SOURCE
     from .memory_store import RESULT_SCHEMA, MemoryStore
 
     try:
         with MemoryStore(db_path) as db:
             return db.query(text, seeds=tuple(row["id"] for row in reading), limit=5, depth=1,
-                            byte_budget=budget, required_revision=(MINDSET_INDEX_SOURCE, index["index_hash"]),
-                            collections=("mindset",))
+                            byte_budget=budget, **_public_projection(index))
     except (OSError, sqlite3.Error, ValueError):
         return {"schema": RESULT_SCHEMA, "status": "UNAVAILABLE", "reason": "local_projection_unavailable"}
 
@@ -212,8 +245,11 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             lookup = command.add_mutually_exclusive_group(required=True)
             lookup.add_argument("--text", help="Stable identifier or query text")
             lookup.add_argument("--id", dest="identity", help="Stable identifier without lexical fallback")
-            if name == "trace":
-                command.add_argument("--target", required=True)
+            if name == "query":
+                command.add_argument("--root", type=Path, help="Rank --text using the matching current public Mindset index")
+                command.add_argument("--sha256", help="Trusted digest of discovery.json under --root")
+            elif name == "trace":
+                command.add_argument("--target", required=True, help="Exact destination ID for a path from an exact start ID")
             access(command)
             command.add_argument("--as-of")
             command.add_argument("--known-at")
