@@ -3,7 +3,7 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.1"
+version: "1.2"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
 last_verified: 2026-12-17
@@ -27,6 +27,16 @@ python -m automation.engineering_context memory history --db PATH --source minds
 ```
 
 For current public guidance, use `query --root . --text` from the selected checkout. It ranks the first `--limit` candidates with Handbook search and reads their visible records in that order. Check the source locator, version, scope and review date before applying an answer. Missing, withdrawn or kind-filtered candidates leave gaps. Only the public Mindset collection participates, including during graph expansion.
+
+For a direct question about a named product's prices or portfolio, check for `owner_source_required`. Current Handbook search, `explain` and `context` leave the reading list empty for recognized requests. Verified Memory returns `UNAVAILABLE` without filling the gap with keyword matches. Confirm the product and consult its authorized current price list, offer or portfolio. An empty result says nothing about whether the owner has made a decision.
+
+| Question | How to use the result |
+| --- | --- |
+| `¿Cuánto cobra Lumen?` or `Lumen portfolio` | Identify the owner of the named product. Check the effective date and approval of the source. |
+| `SEO pricing in Spain` | Use the market reference for research. Confirm any actual offer with its owner. |
+| `Review permissions on the pricing page` | Follow the engineering checks and inspect the product's own implementation. |
+
+The detector recognizes short Spanish and English questions. For a bare English phrase such as `Lumen pricing`, it uses title case as a name cue. For ambiguous terms, ask a direct question such as `What is the price of Lumen?` Mixed tasks still receive engineering suggestions and checks. A repository instruction path identifies the selected checkout only. Raw local lookup and historical search can surface incidental mentions. Keep business decisions with the authorized source even when an engineering document ranks first.
 
 Both this query and context recall check the index revision and every live public Mindset source fingerprint in one database read transaction. A mismatch anywhere in that collection returns `UNAVAILABLE` with `canonical_index_differs`, even if a backdated correction left the index marker intact. Verify the intended snapshot before explicitly syncing it.
 

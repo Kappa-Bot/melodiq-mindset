@@ -62,6 +62,42 @@ def normalize(text: str) -> str:
     return normalized.translate(marks) if marks else normalized
 
 
+# Whole questions about an owner's records. Keep general engineering searches,
+# mixed tasks and market benchmarks outside this narrow language feature.
+_SUBJECT = r"(?:[a-z][a-z0-9]{1,63}(?: os)?)"
+_RECORD = r"(?:prices?|price list|pricing|portfolio(?: authority)?)"
+_OWNER_QUESTION = re.compile(
+    rf"(?:(?:cual(?:es)? (?:es|son) |dime )?(?:(?:el|los|la|las) )?"
+    rf"(?:precios?|tarifas?|cartera)(?: (?:actual(?:es)?|vigentes?|aprobad[ao]s?))? de (?:la |el )?{_SUBJECT}"
+    rf"|cuanto (?:cobra|cuesta) {_SUBJECT}"
+    rf"|que (?:precios?|tarifas?) (?:tiene|cobra) {_SUBJECT}"
+    rf"|que (?:(?:proyectos|productos) )?(?:incluye|tiene) la cartera de {_SUBJECT}"
+    rf"|how much does {_SUBJECT} (?:charge|cost)"
+    rf"|(?:what (?:is|are) |show me )?(?:the )?(?:current |approved )?(?:{_RECORD}|rates) (?:of|for) {_SUBJECT}"
+    rf"|(?:what (?:is|are) |show me )?(?:the )?{_SUBJECT}['’]s (?:current |approved )?{_RECORD}"
+    rf"|(?:what|which) (?:projects|products) (?:belong to|are in) (?:the )?{_SUBJECT} portfolio)"
+)
+_SHORT_RECORD = re.compile(rf"({_SUBJECT}) (?:current |approved )?{_RECORD}")
+
+
+def owner_record_lookup(query: str) -> bool:
+    compact = " ".join(query.split()).strip("¿?¡!. ")
+    if len(compact) > 256:
+        return False
+    phrase = normalize(compact)
+    if set(phrase.split()).intersection({"api", "apis", "saas", "seo", "geo", "espana", "spain"}):
+        return False
+    if _OWNER_QUESTION.fullmatch(phrase):
+        return True
+    # In a bare noun phrase require a name cue. "API pricing", "dynamic pricing"
+    # and "case-study portfolio" are ambiguous searches, not identified records.
+    short = _SHORT_RECORD.fullmatch(phrase)
+    return bool(short and compact.split()[0].istitle() and short[1] not in {
+        "review", "compare", "check", "test", "implement", "update", "audit", "fix",
+        "benchmark", "research", "design", "component", "provider", "market", "dynamic", "model",
+    })
+
+
 def positive_text(text: str) -> str:
     """Separate affirmative clauses before dropping prohibited actions.
 

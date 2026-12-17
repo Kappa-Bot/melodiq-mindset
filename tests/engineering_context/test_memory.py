@@ -143,6 +143,26 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(response["reason"], "canonical_index_differs")
         self.assertFalse(response["facts"])
 
+    def test_owner_record_recall_avoids_public_backfill_and_keeps_integrity_checks(self):
+        index, pin = self.handbook(guide="Agurto prices", other="Library portfolio")
+        self.db.sync(mindset_projections(index, observed=EARLY, effective=EARLY))
+        self.db.sync([source("private", Node("secret", "semantic", "Agurto Library private sentinel"),
+                             scope="team.alpha")])
+        options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--text")
+        for query in ("Agurto prices", "cartera de Library"):
+            with self.subTest(query=query):
+                self.assertTrue(self.run_memory("query", "--text", query)[1]["nodes"])
+                code, public = self.run_memory(*options, query)
+                self.assertEqual(code, 0)
+                for response in (public, contextual_recall(self.path, query, index, [], 4096)):
+                    self.assertEqual((response["status"], response["reason"]), ("UNAVAILABLE", "owner_source_required"))
+                    self.assertFalse(response["nodes"] or response["facts"])
+                    self.assertNotIn("sentinel", canonical_json(response))
+        self.assertEqual(self.run_memory(*options[:4], "0" * 64, "--text", "Agurto prices")[0], 2)
+        self.db.withdraw(MINDSET_INDEX_SOURCE, effective_at=LATE)
+        result = self.run_memory(*options, "Agurto prices")[1]
+        self.assertEqual(result["reason"], "canonical_index_differs")
+
     def test_verified_memory_query_rejects_mixed_effective_revisions_despite_a_matching_marker(self):
         first, _ = self.handbook()
         scheduled, _ = self.handbook(other="Later operations")
