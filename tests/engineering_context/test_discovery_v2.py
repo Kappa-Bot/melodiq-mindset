@@ -19,6 +19,67 @@ EMPTY = {"detected": {"capabilities": {}}}
 
 
 class DiscoveryRoutingTests(unittest.TestCase):
+    def test_customer_isolation_routes_to_existing_negative_checks_without_granting_actions(self):
+        for task in ("aislamiento entre clientes de Core", "aislamiento entre clínicas dentales",
+                     "Revisa la separación de datos entre clinicas", "aislamiento de datos entre clientes",
+                     "isolation between dental practices", "Check data isolation across clinics",
+                     "data separation between customer accounts", "isolation between customers in Core",
+                     "Revisa que una clínica no pueda leer los registros de otra clínica",
+                     "Revisa el acceso a expedientes de otras clínicas",
+                     "Can clinics access each other's records?",
+                     "Verify a clinic cannot read another clinic's records",
+                     "Verify that one clinic cannot read another clinic's patient records",
+                     "Review the data isolation between clinics in the waiting room dashboard",
+                     "Revisa el aislamiento de datos entre clínicas en la pantalla de sala de espera"):
+            with self.subTest(task=task):
+                descriptor = describe_task(task, EMPTY)
+                self.assertTrue({"authorization", "tenant-isolation"}.issubset(descriptor.risks))
+                self.assertTrue(descriptor.boundaries["privileged"])
+                self.assertNotIn("mutation", descriptor.operations)
+                self.assertFalse(descriptor.state["migration"])
+                self.assertFalse(descriptor.delivery["production_effect"])
+                route = build_repo_route(EMPTY, descriptor)
+                self.assertEqual(route["verification"], ["authorization-negative", "cross-tenant-negative"])
+                self.assertTrue({"authorization-boundary", "persistence-owner"}.issubset(
+                    item["label"] for item in route["unresolved"]))
+
+    def test_customer_isolation_excludes_physical_spacing_and_out_of_scope_reviews(self):
+        for task in ("precio de Agurto", "Library portfolio", "modelo de precios de una clínica",
+                     "separación visual entre clínicas dentales", "aislamiento acústico entre clínicas",
+                     "Revisa el aislamiento respiratorio entre clínicas", "sound isolation between dental practices",
+                     "physical isolation between clinics", "data isolation between tests", "dental isolation techniques",
+                     "Review patient isolation between clinics", "aislamiento entre clientes en la sala de espera",
+                     "Translate the label 'data isolation between customers' into Spanish",
+                     "Review the translation of 'data isolation between customers'",
+                     "Check whether 'data isolation between clinics' is translated correctly.",
+                     "Revisa la traducción de 'aislamiento entre clientes'",
+                     "Review the calendar, not data isolation between clinics",
+                     "Fix the calendar without assessing data isolation between clinics",
+                     "Do not review isolation between dental practices", "No revisar el aislamiento entre clientes",
+                     "Revisa el calendario. No evalúes el aislamiento de datos entre clínicas",
+                     "Review data isolation; compare prices between clinics"):
+            with self.subTest(task=task):
+                self.assertNotIn("tenant-isolation", describe_task(task, EMPTY).risks)
+        single = describe_task("Review the permissions for the receptionist at a single clinic", EMPTY)
+        self.assertEqual(build_repo_route(EMPTY, single)["verification"], ["authorization-negative"])
+
+    def test_customer_isolation_search_prefers_the_boundary_for_explicit_data_questions(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pat-authorization-privileged-boundaries"
+        for query in ("aislamiento de datos entre clínicas", "separación de datos entre clínicas",
+                      "separación de datos entre clientes", "acceso a expedientes de otras clínicas",
+                      "data isolation between dental practices", "data separation between customer accounts",
+                      "isolation between customers in Core", "clinic data isolation",
+                      "Can clinics access each other's records?"):
+            with self.subTest(query=query):
+                self.assertEqual(search(index, query, limit=1)[0]["id"], owner)
+        for query in ("dental clinic pricing", "precios de una clínica", "customer pricing", "dental practices",
+                      "copia de seguridad de datos"):
+            with self.subTest(query=query):
+                self.assertNotIn(owner, [hit["id"] for hit in search(index, query, limit=1)])
+
     def test_unmatched_product_questions_point_to_root_instructions_without_copying_them(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

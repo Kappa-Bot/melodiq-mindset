@@ -370,6 +370,26 @@
     {"id":"mutation-operation","when":{"text":"(?:^|;\\s*)(?:create|update|archive|delete|crea\\w*|actualiza\\w*|archiva\\w*|borra\\w*|elimina\\w*)\\b|\\b(?:mutation|mutacion)\\b"},"emit":["operation:mutation"]},
     {"id":"authorization-text","when":{"text":"\\b(?:authenticated|authorization|authorisation|authz|permissions?|roles?|autenticad[oa]s?|permisos?|rol|autorizacion|tenant(?:s|id)?|multi[- ]?tenan\\w*|multiempresa|multi-empresa|otra empresa|otra organizacion|cross-tenant)\\b"},"emit":["operation:authorization","capability:auth","risk:authorization","boundary:privileged"]},
     {"id":"tenant-isolation","when":{"text":"\\b(?:tenant(?:s|id)?|multi[- ]?tenan\\w*|multiempresa|multi-empresa|otra empresa|otra organizacion|cross-tenant)\\b"},"emit":["risk:tenant-isolation"]},
+    {
+      "id": "customer-data-isolation",
+      "scope": "clause",
+      "when": {"all": [
+        {"any": [
+          {"text":"\\b(?:aislamiento|separacion) de (?:los )?datos entre (?:las |los )?(?:clientes|cuentas de clientes|clinicas)\\b"},
+          {"text":"\\bdata (?:isolation|separation) (?:between|across) (?:the )?(?:customers|customer accounts|(?:dental )?clinics|dental practices)\\b"},
+          {"text":"\\b(?:clinic|customer|customer account|dental practice) data (?:isolation|separation)\\b"},
+          {"all":[{"text":"\\b(?:aislamiento entre (?:las |los )?(?:clientes|cuentas de clientes|clinicas)|isolation (?:between|across) (?:the )?(?:customers|customer accounts|(?:dental )?clinics|dental practices))\\b"},{"none":[{"text":"\\b(?:(?:patient|sound|acoustic|physical|thermal|respiratory|network|social) isolation|waiting room|sala de espera|distancia fisica)\\b"}]}]},
+          {"text":"\\b(?:(?:clinica|cliente) (?:no )?(?:pued[ae] )?(?:leer|ver|consultar)|acceso a) (?:los )?(?:datos|registros|expedientes) de otr[ao]s? (?:clinicas?|clientes?)\\b"},
+          {"text":"\\b(?:clinic|customer) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) another (?:clinic|customer)['’]s (?:patient )?(?:data|records)\\b"},
+          {"text":"\\b(?:clinics|customers) (?:read|view|access) each other['’]s (?:patient )?(?:data|records)\\b"}
+        ]},
+        {"none": [
+          {"text":"\\b(?:translat(?:e[ds]?|ing|ion of)|tradu[cz]\\w*)\\b"},
+          {"text":"\\b(?:no (?:eval\\w*|comprueb\\w*|analic\\w*)|do not (?:assess|evaluate|check)|without (?:assessing|evaluating|checking)|excluding|except|not|sin (?:evaluar|comprobar)) (?:the |el |la )?(?:data |customer |clinic )?(?:isolation|separation|aislamiento|separacion)\\b"}
+        ]}
+      ]},
+      "emit": ["operation:authorization","capability:auth","risk:authorization","risk:tenant-isolation","boundary:privileged"]
+    },
     {"id":"authorization-path","when":{"path":"(?:^|/)(?:[^/]*[-_.])?(?:permissions?|authz|rls|policies)(?:[-_.][^/]*)?(?:/[^/]+)*\\.(?:ts|tsx|js|py|go|rs|sql|rb)$"},"emit":["operation:authorization","capability:auth","risk:authorization","boundary:privileged"]},
     {"id":"integration-boundary","when":{"all":[{"text":"\\b(?:integration|integracion|webhooks?|api|external provider|proveedor externo)\\b"},{"none":[{"text":"^(?:read|lee|explain|explica|documenta|describe)\\b.*\\b(?:docs|documentation|documentacion|readme)\\b"},{"text":"^(?:review|revis\\w*|audit\\w*|audita\\w*|inspect|inspeccion\\w*)\\s+(?:(?:the|el|la|los|las|this)\\s+)?(?:(?:api|security|seguridad|privacy|privacidad|performance|rendimiento|accessibility|accesibilidad|reliability|fiabilidad|ui|ux|policy|politica)\\s+){0,4}(?:readme|handbook|docs?|documentation|documentacion|guia|guide|manual|instructions|instrucciones|policy|politica)\\b"}]}]},"emit":["operation:integration","boundary:external","archetype:external-integration","risk:availability","risk:compatibility"]},
     {
