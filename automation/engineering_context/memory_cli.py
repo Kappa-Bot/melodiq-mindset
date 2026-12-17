@@ -82,8 +82,24 @@ def _public_projection(index: dict) -> dict:
             "expected_fingerprints": {entry.source: entry.fingerprint() for entry in entries}}
 
 
-def _mindset_route(args) -> dict:
+def _public_recall(db, text: str, index: dict, *, reading: list[dict] | None = None, **options) -> dict:
     from .discovery import search
+    from .discovery_rules import owner_record_lookup
+
+    # Context normally supplements suggested reading with lexical matches.
+    # Neither route can supply current product records from the public graph.
+    needs_owner = owner_record_lookup(text)
+    if reading is None:
+        reading = search(index, text, limit=options["limit"])
+        text = ""
+    seeds = () if needs_owner else tuple(row["id"] for row in reading)
+    result = db.query("" if needs_owner else text, seeds=seeds, **_public_projection(index), **options)
+    if needs_owner and "reason" not in result:
+        result["reason"] = "owner_source_required"
+    return result
+
+
+def _mindset_index(args) -> dict:
     from .memory_sources import mindset_index
     from .memory_store import MAX_QUERY_BYTES
 
@@ -92,9 +108,7 @@ def _mindset_route(args) -> dict:
         raise ValueError("Use --root with --text for current public Mindset documents only.")
     if len(args.text.encode("utf-8")) > MAX_QUERY_BYTES or not 1 <= args.limit <= 20:
         raise ValueError("memory query exceeds its input or traversal limits")
-    index = mindset_index(args.root, expected=args.sha256)
-    hits = search(index, args.text, limit=args.limit)
-    return {"seeds": tuple(hit["id"] for hit in hits), **_public_projection(index)}
+    return mindset_index(args.root, expected=args.sha256)
 
 
 def _recall(args) -> dict:
@@ -106,18 +120,16 @@ def _recall(args) -> dict:
         text = args.identity if args.identity is not None else args.text
         if not text.strip():
             raise ValueError("Provide a non-empty identifier or query text.")
-        route = {}
+        options = dict(limit=args.limit, depth=args.depth, direction=args.direction,
+                       relations=tuple(args.relation), kind=args.kind, byte_budget=args.bytes)
         if args.memory_command == "query":
             if args.sha256 is not None and (args.root is None or not args.sha256.strip()):
                 raise ValueError("Provide --root and a trusted discovery digest together.")
             if args.root is not None:
-                route = _mindset_route(args)
-                text = ""  # Only the selected documents can seed recall, even on a miss.
+                return _public_recall(db, text, _mindset_index(args), **options)
         return db.query(text, access=_access(args), as_of=args.as_of, known_at=args.known_at,
-                        limit=args.limit, depth=args.depth, direction=args.direction,
-                        relations=tuple(args.relation), kind=args.kind, historical=args.historical,
-                        byte_budget=args.bytes, target=getattr(args, "target", None),
-                        exact_only=args.identity is not None, **route)
+                        historical=args.historical, target=getattr(args, "target", None),
+                        exact_only=args.identity is not None, **options)
 
 
 def contextual_recall(db_path: Path, text: str, index: dict, reading: list[dict], budget: int) -> dict:
@@ -127,8 +139,7 @@ def contextual_recall(db_path: Path, text: str, index: dict, reading: list[dict]
 
     try:
         with MemoryStore(db_path) as db:
-            return db.query(text, seeds=tuple(row["id"] for row in reading), limit=5, depth=1,
-                            byte_budget=budget, **_public_projection(index))
+            return _public_recall(db, text, index, reading=reading, limit=5, depth=1, byte_budget=budget)
     except (OSError, sqlite3.Error, ValueError):
         return {"schema": RESULT_SCHEMA, "status": "UNAVAILABLE", "reason": "local_projection_unavailable"}
 

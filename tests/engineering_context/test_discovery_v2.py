@@ -19,6 +19,66 @@ EMPTY = {"detected": {"capabilities": {}}}
 
 
 class DiscoveryRoutingTests(unittest.TestCase):
+    def test_owner_record_questions_abstain_without_hiding_engineering_search(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        for task in ("precio de Agurto", "¿Cuánto cobra Agurto?", "¿Cuáles son las tarifas vigentes de Agurto?",
+                     "Agurto pricing", "How much does Agurto charge?", "What is Agurto's current pricing?",
+                     "What are the prices for Agurto?", "What is the current price of Agurto?",
+                     "What are the rates for Agurto?",
+                     "¿Qué precios tiene Agurto?", "precio de Agurto" + " " * 250,
+                     "cartera de Library", "¿Qué proyectos incluye la cartera de Library?", "Library portfolio",
+                     "What is the portfolio of Library?", "¿Qué incluye la cartera de Library?",
+                     "Library portfolio authority", "Which projects belong to the Library portfolio?",
+                     "precios de la tienda", "tarifas de Lumen", "Lumen portfolio"):
+            with self.subTest(task=task):
+                self.assertFalse(search(index, task))
+        for task, expected in (
+            ("SEO pricing", "ref-search-visibility-pricing-spain-2026-11"),
+            ("benchmark de precios SEO", "ref-search-visibility-pricing-spain-2026-11"),
+            ("Library portfolio: revisar dependencias y CI", "std-dependency-supply-chain-baseline"),
+            ("precio de Agurto; revisa el aislamiento de datos entre clientes", "pat-authorization-privileged-boundaries"),
+            ("pat-public-marketing-hero-motion", "pat-public-marketing-hero-motion"),
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, limit=1)[0]["id"], expected)
+        for task in ("review pricing", "design portfolio", "Agurto pricing page accessibility",
+                     "API pricing", "SaaS pricing", "provider pricing", "case-study portfolio",
+                     "precios de API", "tarifas de API", "precios de SaaS", "What is the pricing for APIs?",
+                     "What is the market price?", "precios de España", "exchange rates", "frame rates",
+                     "dynamic pricing", "conversion rates",
+                     "diseño de API de tarifas de Agurto", "library selection and dependencies"):
+            with self.subTest(task=task):
+                self.assertTrue(search(index, task))
+        self.assertTrue(search(index, "precio de Agurto", historical=True))
+
+    def test_owner_record_cli_keeps_discovery_and_local_controls_separate(self):
+        from automation.engineering_context.cli import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "AGENTS.md").write_text("private instruction sentinel", encoding="utf-8")
+
+            def invoke(*args):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(list(args)), 0)
+                self.assertNotIn("private instruction sentinel", output.getvalue())
+                return json.loads(output.getvalue())
+
+            result = invoke("search", "--root", str(ROOT), "--query", "precio de Agurto")
+            self.assertEqual((result["status"], result["results"]), ("no-match-needs-discovery", []))
+            self.assertEqual(result["reason"], "owner_source_required")
+            explain = invoke("explain", "--root", str(ROOT), "--repo", directory, "--task", "Library portfolio")
+            self.assertEqual((explain["reading"], explain["reason"]), ([], "owner_source_required"))
+            self.assertEqual(explain["repo_route"]["resolved"], {"repository-instructions": ["AGENTS.md"]})
+            context = invoke("context", "--handbook", str(ROOT / "machine-readable/compiled"), "--repo", directory,
+                             "--mode", "verify", "--task", "precios de Agurto", "--changed", "src/permissions.ts")
+            self.assertEqual(context["discovery"]["reason"], "owner_source_required")
+            self.assertEqual(context["discovery"]["suggested_reading"], [])
+            self.assertIn("authorization-negative", context["repo_route"]["verification"])
+            self.assertIn("security-authorization-negative-cases", context["capsule"]["required_evidence"])
+
     def test_customer_isolation_routes_to_existing_negative_checks_without_granting_actions(self):
         for task in ("aislamiento entre clientes de Core", "aislamiento entre clínicas dentales",
                      "Revisa la separación de datos entre clinicas", "aislamiento de datos entre clientes",

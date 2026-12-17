@@ -17,7 +17,7 @@ from .planning_ir import ValidationIssue, capsule_delta, new_planning_ir, planni
 from .repo_profile import InvalidRepositoryProfileOutput, InvalidRepositoryRoot, profile_repo, write_repo_profile
 from .task_descriptor import describe_task
 from .discovery import SCHEMA as DISCOVERY_SCHEMA, check_integrity, knowledge_tree, search
-from .discovery_rules import load_registry
+from .discovery_rules import load_registry, owner_record_lookup
 from .visual_directions import CATALOG_PATH as VISUAL_CATALOG_PATH, load_visual_catalog, resolve_visual_direction
 
 AGENT_CONTEXT_SCHEMA = "agent-context/v1"
@@ -93,6 +93,13 @@ def _relocated_skill(root: Path) -> bool:
         }
     except (OSError, ValueError, RecursionError):
         return False
+
+
+def _reading_notice(query: str, *, historical: bool = False) -> dict:
+    if not historical and owner_record_lookup(query):
+        return {"reason": "owner_source_required",
+                "next_step": "Confirm the product and consult its authorized current price list, offer or portfolio."}
+    return {}
 
 
 def _ranked_reading(root: Path, index: dict, query: str, *, limit: int = 8, historical: bool = False) -> list[dict]:
@@ -280,6 +287,7 @@ def cmd_context(args) -> int:
         capsule_dict["delta"] = delta
     payload = {"schema": AGENT_CONTEXT_SCHEMA, "mode": args.mode, "context_id": capsule.id, "descriptor": descriptor.to_dict(), "repo_route": route, "capsule": capsule_dict, "uncertain": [dict(item) for item in descriptor.uncertain], "planning_ir_seed": ir.to_dict()}
     payload["discovery"] = {"index_hash": index["index_hash"], "suggested_reading": _ranked_reading(canonical_root, index, args.task, limit=5), "absence_of_matches_is_not_clearance": True}
+    payload["discovery"].update(_reading_notice(args.task))
     if getattr(args, "memory_db", None):
         from .memory_cli import contextual_recall
 
@@ -355,7 +363,8 @@ def _discovery_index(root: Path) -> dict:
 def cmd_search(args) -> int:
     index = _discovery_index(args.root)
     results = _ranked_reading(args.root, index, args.query, limit=args.limit, historical=args.historical)
-    _emit({"query": args.query, "results": results, "status": "found" if results else "no-match-needs-discovery", "index_hash": index["index_hash"]}, args.pretty)
+    _emit({"query": args.query, "results": results, "status": "found" if results else "no-match-needs-discovery",
+           "index_hash": index["index_hash"], **_reading_notice(args.query, historical=args.historical)}, args.pretty)
     return 0
 
 
@@ -417,7 +426,8 @@ def cmd_explain(args) -> int:
                           "matched": sorted((any_tags | all_tags) & tags), "missing_all": missing, "excluded_by": exclusion})
     _emit({"schema": "discovery-explanation/v1", "descriptor": descriptor.to_dict(), "rules": list(descriptor.evidence),
            "unit_decisions": decisions, "phase_scope": phase, "capsule": capsule.to_dict(), "repo_route": build_repo_route(profile, descriptor, routes=routes),
-           "reading": _ranked_reading(args.root, index, args.task), "authority": "classification is evidence, not permission to modify, spawn or release"}, args.pretty)
+           "reading": _ranked_reading(args.root, index, args.task), **_reading_notice(args.task),
+           "authority": "classification is evidence, not permission to modify, spawn or release"}, args.pretty)
     return 0
 
 

@@ -10,7 +10,7 @@ import re
 from string import ascii_lowercase, ascii_uppercase
 
 from .canonical import stable_hash
-from .discovery_rules import normalize, read_registry, validate_landmarks, validate_registry, validate_routes
+from .discovery_rules import normalize, owner_record_lookup, read_registry, validate_landmarks, validate_registry, validate_routes
 from .handbook_source import AGENT_CONTEXT_OPEN
 from .visual_directions import CATALOG_PATH as VISUAL_CATALOG_PATH, load_visual_catalog, parse_visual_catalog
 
@@ -647,6 +647,8 @@ def build_discovery(
 
 
 def search(index: dict, query: str, *, limit: int = 8, historical: bool = False) -> list[dict]:
+    if not historical and owner_record_lookup(query):
+        return []
     exact_id = query.strip().translate(_ASCII_CASE_FOLD)
     tokens = set(_terms(query))
     query_terms = sorted(tokens)
