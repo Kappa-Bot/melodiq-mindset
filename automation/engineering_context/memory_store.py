@@ -13,6 +13,7 @@ from .memory_contract import Access, MEMORY_KINDS, Node, Projection, RELATIONS, 
 APPLICATION_ID = 0x4D4C4D45
 SCHEMA_VERSION = 1
 RESULT_SCHEMA = "melodiq-memory/query/v1"
+MAX_QUERY_BYTES = 2048
 MAX_DEPTH = 4
 MAX_VISITS = 96
 MAX_NEIGHBORS = 32
@@ -302,8 +303,11 @@ class MemoryStore:
               direction: str = "out", relations: tuple[str, ...] = (), kind: str | None = None,
               seeds: tuple[str, ...] = (), byte_budget: int = 8192, target: str | None = None,
               historical: bool = False, required_revision: tuple[str, str] | None = None,
+              expected_fingerprints: dict[str, str] | None = None,
               collections: tuple[str, ...] = (), exact_only: bool = False) -> dict:
-        if len(text.encode("utf-8")) > 2048 or len(seeds) > 20 or not 1 <= limit <= 20 or not 0 <= depth <= MAX_DEPTH:
+        if target is not None and (not isinstance(target, str) or not target.strip()):
+            raise ValueError("A trace requires a non-empty target identifier.")
+        if len(text.encode("utf-8")) > MAX_QUERY_BYTES or len(seeds) > 20 or not 1 <= limit <= 20 or not 0 <= depth <= MAX_DEPTH:
             raise ValueError("memory query exceeds its input or traversal limits")
         if len(access.scopes) > 32 or len(collections) > 8 or not 512 <= byte_budget <= 65536 or direction not in {"out", "in"}:
             raise ValueError("invalid memory query controls")
@@ -323,14 +327,16 @@ class MemoryStore:
             view = _Visible(self.db, access, checked, valid_time, system_time, historical, collections)
             if required_revision and not view.has_revision(*required_revision):
                 return result | {"reason": "canonical_index_differs"}
+            if expected_fingerprints is not None and not view.matches_projection(expected_fingerprints):
+                return result | {"reason": "canonical_index_differs"}
             exact = view.node(text, kind) if text else None
             if exact:
                 initial = [(exact, "exact_id")]
-            elif exact_only or target:
+            elif exact_only or target is not None:
                 return result
             else:
                 initial = view.deliver(text, seeds, limit + 1, kind)
-            if target:
+            if target is not None:
                 if not view.node(target, None):
                     return result
                 return view.path(exact, target, depth, direction, relations, result)
@@ -409,6 +415,12 @@ class _Visible:
     def has_revision(self, source: str, revision: str) -> bool:
         return bool(self._read("SELECT 1 FROM chosen WHERE source=? AND revision=? AND live=1",
                                (source, revision)).fetchone())
+
+    def matches_projection(self, expected: dict[str, str]) -> bool:
+        # Backdated corrections can change a live source without changing a scheduled index marker.
+        # Withdrawals may remove evidence, but no other revision can supply nodes or facts.
+        rows = self._read("SELECT source, fingerprint FROM chosen WHERE live=1")
+        return all(expected.get(row["source"]) == row["fingerprint"] for row in rows)
 
     def node(self, identity: str, kind: str | None) -> sqlite3.Row | None:
         return self._read("SELECT * FROM nodes WHERE id=? AND (? IS NULL OR kind=?)",
@@ -523,11 +535,15 @@ class _Visible:
                 seen.add(next_id)
                 frontier.append((next_id, (*route, edge)))
         if steps is not None:
-            _append_bounded(result, "nodes", _node(start, "exact_id"))
+            if not _append_bounded(result, "nodes", _node(start, "exact_id")):
+                return result | {"status": "PARTIAL"}
             for edge in steps:
                 if not _append_bounded(result, "route", _fact(edge)):
                     break
-            result["status"] = "COMPLETE" if len(result["route"]) == len(steps) and not result["bounds"] else "PARTIAL"
+            if any(edge["relation"] == "contradicts" for edge in result["route"]):
+                result["status"] = "CONTRADICTORY"
+            else:
+                result["status"] = "PARTIAL" if result["bounds"] else "COMPLETE"
         elif result["bounds"]:
             result["status"] = "PARTIAL"
         return result

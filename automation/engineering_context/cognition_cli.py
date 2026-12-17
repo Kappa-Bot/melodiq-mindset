@@ -105,7 +105,7 @@ def evaluate(request: Request, store=None, *, access: Access = Access(), receipt
         "selected_sources": len(evidence),
         "proof": "owner_evidence_required" if issues else "selected_scope",
         "review_required": status in {"ABSTAINED", "HELD", "RECOMMENDED", "PROPOSED", "OWNER_AUTHORIZATION_REQUIRED",
-                                      "OWNER_REVIEW_REQUIRED", "INSUFFICIENT_EVIDENCE", "FINDINGS"},
+                                      "OWNER_REVIEW_REQUIRED", "INSUFFICIENT_EVIDENCE", "FINDINGS", "CONTRADICTORY"},
     }
     return result(request, output, {key: visible_reference(row) for key, row in evidence.items()})
 
