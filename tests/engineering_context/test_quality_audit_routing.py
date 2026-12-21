@@ -766,6 +766,42 @@ class QualityReviewContextTests(unittest.TestCase):
             with self.subTest(task=task):
                 self.assertNotIn(unit_id, self.selected(task, "verification")[0])
 
+    def test_cookie_notice_alone_routes_the_two_action_rule_in_all_phases(self):
+        for task in (
+            "Ajusta el banner de cookies para que solo tenga Aceptar y Rechazar",
+            "El aviso de cookies no debe enviarme a la página legal",
+            "Lo de las cookies no tiene que promptear a la página de legal, si no que solo debe haber botón de aceptar y rechazar, al mismo nivel.",
+            "Simplifica el aviso de cookies sin tocar las cookies de sesión",
+            "Adjust the cookie banner without changing session cookies",
+            "Fix the cookie consent banner",
+            "Review the analytics consent notice",
+            "Revisa los botones del aviso de estadísticas de navegación",
+        ):
+            for phase in ("planning", "implementation", "verification"):
+                with self.subTest(task=task, phase=phase):
+                    _, capsule = self.selected(task, phase)
+                    rules = [unit for unit in capsule.units if unit["id"] == "public-legal-trust-plan"]
+                    self.assertEqual(len(rules), 1)
+                    self.assertEqual(rules[0]["force"], "must")
+                    self.assertIn("exactly two", rules[0]["text"])
+                    self.assertIn("Reject and Accept", rules[0]["text"])
+                    self.assertIn("no legal link or redirect", rules[0]["text"])
+                    self.assertIn("Do not direct visitors to legal pages or settings", rules[0]["text"])
+
+        for task in (
+            "Rotate the session cookie of the internal API",
+            "Review consent for importing customer data into the CRM",
+            "Actualiza el banner promocional del catálogo",
+            "Audit the cookie banner of the internal CRM",
+            "Revisa el aviso de cookies del portal interno",
+            "Adjust the cookie notice in the authenticated admin panel",
+            "Revisa el aviso de cookies de sesión de la API",
+            "Check the session cookie notice in the technical manual",
+            "Corrige el botón de aceptar cambios del editor",
+        ):
+            with self.subTest(task=task):
+                self.assertNotIn("public-legal-trust-plan", self.selected(task, "planning")[0])
+
     def test_public_privacy_review_reaches_web_legal_owner_but_internal_does_not(self):
         public = "Audit cookies consent and GDPR on public website"
         internal = "Audit privacy and data retention of the internal CRM"

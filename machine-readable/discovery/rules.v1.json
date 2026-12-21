@@ -225,6 +225,29 @@
     {"id":"privacy-quality-review","scope":"quality-clause","when":{"all":[{"text":"^quality-(?:review|change)\\b"},{"text":"\\b(?:privacy|privacidad|gdpr|rgpd|lopd|cookies?|consent|consentimiento|retention|retencion|data deletion|eliminacion de datos|data minimization|minimizacion de datos|personal data|datos personales|pii|data processing|tratamiento de datos|(?:(?:delete|erase) my account|(?:eliminar|borrar) mi cuenta|(?<!service[ -])users? (?:can |to )?(?:delete|erase) their (?:own )?accounts?|usuarios? (?:pueden? )?(?:eliminar|borrar) sus? (?:propias? )?cuentas?)(?!['’]s\\b)(?=$|[^\\w\\s-]|\\s+(?:in|on|from|through|via|with|without|after|and|or|if|when|flow|workflow|button|en|de|desde|con|sin|si|y|o)\\b)|self[- ]service account[ -](?:deletion|erasure) (?:flow|workflow)(?! for (?:ci |automation )?(?:service|machine|bot)[ -])|(?<!service[ -])user(?:['’]s)? account (?:deletion|erasure) requests?|solicitud(?:es)? de (?:eliminacion|supresion) de la cuenta del usuario|data export|derechos de los interesados)\\b"}]},"emit":["archetype:privacy-review","risk:privacy-exposure"]},
     {"id":"signed-in-member-erasure-review","scope":"quality-clause","when":{"text":"^quality-review\\s+(?:(?:please|por favor)\\s+)?\\w+\\s+(?:(?:whether|if|that|si|que)\\s+)?(?:(?:the|an?|los|las|el|la|una?)\\s+)?(?:signed[- ]in (?:members?|customers?) (?:can |to )?(?:delete|erase) their (?:own )?accounts?|(?:miembros?|clientes?) autenticad[oa]s? (?:pueden? )?(?:eliminar|borrar) sus? (?:propias? )?cuentas?)(?!['\u2019]s\\b)(?=$|[^\\w\\s-]|\\s+(?:in|on|from|through|via|with|without|after|and|or|if|when|using|usando|mediante|en|de(?!\\s+servicios?\\b)|desde|con|sin|si|y|o)\\b)"},"emit":["archetype:privacy-review","risk:privacy-exposure"]},
     {"id":"public-privacy-quality-review","scope":"quality-clause","when":{"all":[{"text":"^quality-(?:review|change)\\b"},{"text":"\\b(?:privacy|privacidad|gdpr|rgpd|cookies?|consent|consentimiento|retention|retencion|personal data|datos personales)\\b"},{"text":"\\b(?:public website|public site|web publica|web corporativa|client website|marketing site|landing|commercial website|business website|sitio web publico|pagina web publica|pagina publica|web de empresa)\\b"}]},"emit":["archetype:public-privacy-review"]},
+    {
+      "id": "public-cookie-notice",
+      "scope": "clause",
+      "when": {
+        "all": [
+          {
+            "any": [
+              {"text":"\\b(?:(?<!session )cookies?(?: consent)?|analytics consent) (?:banners?|notices?|prompts?|dialogs?|buttons?)\\b"},
+              {"text":"\\b(?:banners?|avisos?|cartel(?:es)?|mensajes?|dialogos?|boton(?:es)?) (?:de |del )?(?:consentimiento (?:de |para )?)?(?:las )?(?:cookies?(?! de sesion\\b)|estadisticas de navegacion)\\b"},
+              {
+                "all": [
+                  {"text":"\\b(?<!session )cookies?\\b(?! de sesion\\b)"},
+                  {"text":"\\b(?:boton(?:es)?|buttons?)\\b"},
+                  {"text":"\\b(?:aceptar|rechazar|accept|reject)\\b"}
+                ]
+              }
+            ]
+          },
+          {"none":[{"text":"\\b(?:(?:internal|authenticated) (?:crm|console|app|api|portal|admin)|(?:crm|consola|app|api|portal|admin|panel) (?:intern[oa]|autenticad[oa]))\\b"}]}
+        ]
+      },
+      "emit": ["archetype:public-privacy-review"]
+    },
     {"id":"public-privacy-policy-document-review","scope":"clause","when":{"all":[{"text":"^(?:(?:please|por favor)\\s+)?(?:review|revis\\w*|audit\\w*|audita\\w*|inspect|inspeccion\\w*)\\b"},{"text":"\\b(?:privacy policy|politica de privacidad|cookie policy|politica de cookies)\\b"},{"text":"\\b(?:public website|public site|web publica|web corporativa|client website|marketing site|landing|sitio web publico|pagina web publica|pagina publica|web de empresa)\\b"}]},"emit":["archetype:public-privacy-review"]},
     {
       "id": "database-backup-restore-review",

@@ -3,7 +3,7 @@ id: std-public-website-legal-trust-baseline
 kind: standard
 status: active
 owner: engineering
-version: "0.3"
+version: "0.4"
 applies_to:
   - public-marketing-websites
   - client-business-websites
@@ -75,7 +75,10 @@ A necessary anti-bot cookie (for example, Cloudflare cf_clearance when actually 
 For non-exempt purposes requiring consent:
 
 1. Block third-party requests and storage **before** a valid choice, not just the visible banner. Consent must be freely given, informed, specific and demonstrable; neither silence nor scrolling counts.
-2. Offer **Accept** and **Reject** on the same level with equivalent prominence and comparable action cost. Separate independent purposes when applicable; optional toggles default off.
+2. **Owner mandate for cookie and analytics notices (21 December 2026).** The notice MUST have exactly two actions, **Reject** and **Accept** (in Spanish, **Rechazar** and **Aceptar**). Put both buttons side by side in the same row, including on narrow screens. Match their width, height, contrast, typography, focus treatment and interaction cost. Each choice takes one action and leaves the visitor on the current page with their work intact. Do not direct visitors to legal pages or settings, even in plain text. Do not include a link, a “More information” prompt, a close control or a redirect. Keep the purpose, provider and effect of refusing clear in the notice.
+   - The persistent footer provides access to disclosures and later changes independently of the prompt. Keep privacy information next to forms. Do not bundle independent purposes into a single grant. Where applicable, provide separate, initially off choices for them.
+   - This is a product rule. Check the actual consent model against applicable disclosure requirements before release. If a separate information layer or more granular choice is required, resolve that requirement with the controller before shipping. Do not remove required information to fit a layout or add a competing action by default.
+   - Test the visible and keyboard-accessible controls, equal placement at mobile and desktop widths and 200% zoom, and unchanged location after either choice. Verify the independent withdrawal route after dismissal.
 3. Allow easy later **withdrawal/reconfiguration** from a persistent footer or policy control. Version and scope the choice; never turn missing/corrupted storage into acceptance. Withdrawing prevents future loads and unmounts active embeds where practicable; it cannot erase data already transmitted to the third party.
 4. Preserve functional, nontracking alternatives. An optional map may start as an informative first-party map panel with address/directions and an accessible, informed **load Google map** choice. Where the owner requires a **map immediately visible**, prefer an interactive, privacy-reviewed provider or a first-party implementation that can load without non-exempt tracking; allow an explicit opt-in switch to Google Maps if requested. **A map provider being open-source or free is not evidence of a cookie exemption**: verify its browser requests, cookies, processing roles, lawful grounds and transfer risks before enabling unconditional loads. A deliberate external-link click leaves the site for the provider and must be signposted; merely rendering the link does not authorise a background Google iframe.
 5. Validate actual network/storage outcomes for *fresh*, *rejected*, *accepted*, *withdrawn*, *reloaded* and *storage-disabled* sessions, desktop/mobile and every language. An aesthetically correct banner or a code-level condition is not sufficient proof of compliance.
@@ -122,7 +125,7 @@ An engineering green check only closes the **technical** gate it tested. Commerc
       "id": "public-legal-trust-plan",
       "type": "constraint",
       "force": "must",
-      "text": "For public client websites, use std-public-website-legal-trust-baseline: verify real operator/health authorisation where applicable, controller and providers, block optional map/analytics requests before consent, allow symmetric reject and revocation, and label AI imagery and demo reviews truthfully. A noindex demo is not a legal exemption; never invent identity or approve commercial release from synthetic tests.",
+      "text": "For public client websites verify the operator, applicable health authorisation, controller and providers. Block optional maps and analytics before consent. Cookie and analytics notices have exactly two equally prominent buttons side by side, Reject and Accept, with no legal link or redirect. Do not direct visitors to legal pages or settings even in plain text. Preserve separate purposes, disclosures and easy withdrawal outside the prompt. Label AI imagery and demo reviews truthfully. Noindex is no exemption. Never invent identity or approve commercial release from synthetic tests.",
       "source": "std-public-website-legal-trust-baseline",
       "covers": ["privacy", "legal", "third-party-consent", "commercial-truth"],
       "activate_when": ["archetype:public-client-website", "archetype:public-privacy-review"],

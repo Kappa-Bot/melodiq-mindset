@@ -3,7 +3,7 @@ id: pb-spanish-client-website-privacy-consent-audit
 kind: playbook
 status: active
 owner: engineering
-version: "0.4"
+version: "0.5"
 applies_to:
   - client-business-websites
   - public-marketing-websites
@@ -102,9 +102,13 @@ Form first layer:
 
 > Responsable: [identidad verificada]. Usaremos los datos y archivos que envíes para atender tu solicitud de presupuesto o contacto [y otras finalidades reales]. Base jurídica: [artículo y fundamento aprobado]. Conservación: [plazo o criterio]. Destinatarios y transferencias: [categorías/explicación]. Puedes ejercer tus derechos en [canal real]. Más información en [Privacidad].
 
-Vercel-only optional statistics:
+Single-purpose statistics example under the [cookie and analytics notice standard](../standards/public-website-legal-trust-baseline.md#3-third-parties-cookies-and-storage)
 
-> Utilizamos Vercel Web Analytics para comprender el uso de la web y mejorar el formulario, únicamente si lo permites. Puedes rechazar las estadísticas sin perder acceso al servicio y cambiar tu decisión desde Cookies. [Rechazar estadísticas] [Permitir estadísticas] [Más información].
+> **Estadísticas de navegación**
+>
+> Con tu permiso, usamos Vercel Web Analytics para medir las visitas y el uso del formulario. Rechazar no afecta a tu solicitud. Puedes cambiar tu decisión cuando quieras.
+>
+> [Rechazar] [Aceptar]
 
 Optional unrelated marketing, **only if actually offered and legally based on consent**:
 
@@ -143,6 +147,7 @@ Capture browser network requests and cookies/localStorage/IndexedDB **before** s
 | Scenario | Evidence expected |
 | --- | --- |
 | Fresh/no choice | No optional analytics requests or storage under the chosen opt-in policy; necessary services still work. |
+| Initial cookie notice | Read the notice and reject any instruction to visit a legal page or settings, even without a link. Compare the action count, keyboard order, row and computed styles against [the Standard](../standards/public-website-legal-trust-baseline.md#3-third-parties-cookies-and-storage). Exercise both actions without a URL change, then find the withdrawal control independently. |
 | Reject | Same non-analytics behavior, persistence and no pressure or loss of form functionality. |
 | Accept | Only approved SDK/events; inspect URL, referrer and payload for PII, photos, identifiers and private paths. |
 | Withdraw | Future optional events stop, including in another tab; user can reconfigure; existing third-party data cannot be unsent. |

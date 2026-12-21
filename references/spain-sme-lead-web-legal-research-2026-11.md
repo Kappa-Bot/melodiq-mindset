@@ -3,7 +3,7 @@ id: ref-spain-sme-lead-web-legal-research-2026-11
 kind: reference
 status: active
 owner: engineering
-version: "0.1"
+version: "0.2"
 applies_to:
   - engineering-handbook
   - client-business-websites
@@ -110,11 +110,9 @@ Consequently, “cookieless” neither guarantees exemption nor proves consent i
 | Maps, video, chat, captcha, social widgets | Third-party iframes/SDKs can transmit IP and other metadata before a visitor chooses anything. | Inventory, gate optional non-exempt loads, provide functional alternative; treat anti-abuse controls and truly necessary security separately. |
 | Consent and campaign attribution | Distinct purposes and choices; a stored preference may itself be necessary to remember the choice. | Keep versioned, expiring and revocable states, with rejected/expired/corrupt/storage-disabled handling and no accidental grant. |
 
-A minimal original **optional-analytics notice** for a Vercel-only site:
+The original November 2026 optional analytics example included a third configuration link. The owner's 21 December 2026 decision supersedes that example. Use the [current sample](../playbooks/spanish-client-website-privacy-consent-audit.md#original-copy-starters-must-be-completed-and-approved) and [notice requirements](../standards/public-website-legal-trust-baseline.md#3-third-parties-cookies-and-storage).
 
-> ¿Nos ayudas a mejorar esta web? Si lo permites, activaremos estadísticas de uso con Vercel Web Analytics. Puedes rechazarlas y seguir usando el formulario con normalidad, o cambiar tu elección desde Cookies cuando quieras. [Rechazar estadísticas] [Permitir estadísticas] [Información y configuración].
-
-Do not mention “cookies publicitarias”, “Google Analytics” or “personalización” unless actually deployed. Show Accept and Reject with comparable prominence and effort. A client-side banner without request blocking is insufficient.
+Describe only the services actually deployed. A client-side banner without request blocking is insufficient.
 
 ### Network/storage test matrix
 
