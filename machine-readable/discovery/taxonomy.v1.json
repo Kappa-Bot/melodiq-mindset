@@ -15,6 +15,22 @@
       "match_exact":["aislamiento clientes","aislamiento clientes core","aislamiento datos","aislamiento datos clientes","separación datos clientes","separación datos clínicas","aislamiento datos clínicas","clinics data isolation","dental practices data isolation","customers isolation Core","customer accounts data separation","clinic records access","acceso clínicas expedientes","clinics records access"],
       "artifacts":["pat-authorization-privileged-boundaries"]
     },
+    {
+      "id":"public-hero-motion",
+      "title":"Motion in public marketing heroes",
+      "match_query":{"all":[
+        {"text":"\\b(?:hero(?!-like|\\s+characters?\\b)|portada|cabecera)\\b"},
+        {"text":"\\b(?:landing(?:\\s+page)?|marketing|(?:public(?:-facing)?|client|business|commercial)\\s+(?:web\\s*site|web\\s*page|home\\s*page|site|page|hero)|(?:web|sitio(?:\\s+web)?|pagina(?:\\s+web)?)\\s+(?:public[oa]|comercial|corporativ[oa]|de\\s+empresa|de\\s+cliente))\\b"},
+        {"text":"\\b(?:motion|movimientos?|mover(?:se)?|animat(?:e[ds]?|ing|ions?)|anima(?:r|da|do|cion(?:es)?)?|transitions?|transicion(?:es)?|rotating\\s+words|rotacion\\s+de\\s+palabras)\\b"},
+        {"none":[{"text":"\\b(?:no|not|never|sin|without|don['’]t|skip|except|excluding|tradu\\w*|translat\\w*|api|lcp|cls|padding|admin|intern[oa]|private|privad[oa]|authenticated|autenticad[oa]|dashboard|consol[ea]|editorial|manual|readme|normativa|videos?|reduced\\s+motion|movimiento\\s+reducido)\\b"},{"text":"\\b(?:internal\\s+(?!qa\\b|review\\b)|(?:in|inside|en|de)\\s+(?:(?:the|el|un)\\s+)?crm\\b|hero\\s+(?:de|del|of)\\s+(?:un\\s+)?crm\\b)"}]}
+      ]},
+      "exclude_query":{"any":[
+        {"all":[{"text":"\\bhero\\b"},{"text":"\\b(?:authenticated|autenticad[oa]|internal|intern[oa]|private|privad[oa])\\s+(?:(?:clinical|admin|operator)\\s+)?(?:dashboard|console|portal|crm|panel)\\b"}]},
+        {"all":[{"text":"\\b(?:hero|portada|cabecera)\\b"},{"text":"\\b(?:no|not|never|sin|without|don['’]t|skip|excluding)\\s+(?:\\w+\\s+){0,4}(?:motion|movimiento|anim\\w*|review|revis\\w*)\\b"}]},
+        {"all":[{"text":"\\b(?:clinical|instructional|medical|public\\s+marketing|clinico|medico)\\s+videos?\\b"},{"text":"\\b(?:controls?|controles|pause|pausa|play|reproduccion)\\b"},{"none":[{"text":"\\b(?:hero|portada|cabecera)\\b"}]}]}
+      ]},
+      "artifacts":["pat-public-marketing-hero-motion"]
+    },
     {"id":"motion-continuity","title":"Reduced motion and navigation continuity","aliases":["reducir movimiento reducido navegacion transiciones interrumpidas","reduced motion preference navigation interruptions"],"match_all":["reducir movimiento","movimiento reducido","reduced motion navigation"],"artifacts":["pat-interaction-continuity"]},
     {"id":"coding-agent-interoperability","title":"Coding agent hook isolation, prompt continuity and safe offline recovery","aliases":["agentes de codigo codex claude cursor gemini copilot windsurf cline opencode hooks bloqueo detencion sesiones preflight actualizacion manual sin bloqueo","coding agent hooks prompt admission no blocking manual handbook refresh multi client safe hook inventory offline recovery"],"artifacts":["ref-coding-agent-hook-isolation","exe-coding-agent-hook-audit","pb-handbook-discovery-and-update"]},
     {"id":"quality-audit","title":"Cross-domain engineering quality audits and actionable findings","aliases":["auditoria integral calidad global revisar todos los flancos ui ux rendimiento seguridad privacidad bugs errores compliance hallazgos issues deduplicados","holistic quality audit overall engineering review ux ui security performance privacy reliability review findings evidence"],"artifacts":["pb-engineering-quality-audit","pat-risk-based-verification-matrix"]},

@@ -142,6 +142,79 @@ class DiscoveryRoutingTests(unittest.TestCase):
         single = describe_task("Review the permissions for the receptionist at a single clinic", EMPTY)
         self.assertEqual(build_repo_route(EMPTY, single)["verification"], ["authorization-negative"])
 
+    def test_public_hero_reading_needs_motion_and_a_public_surface_in_one_clause(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pat-public-marketing-hero-motion"
+        for query in ("movimiento del hero de una web pública", "animación de la portada de una web comercial",
+                      "¿Cómo debería moverse el hero de una landing?", "Anima la cabecera de la landing",
+                      "rotación de palabras en el hero de una landing", "animate the landing page hero",
+                      "How should a client website hero animate?", "public website hero transitions",
+                      "review the animated hero on a business website", "marketing hero motion",
+                      "«movimiento del hero de una web pública»", '"public marketing hero motion"',
+                      "How should the landing page hero animate without autoplay?",
+                      "Explica el movimiento del hero de una página pública sin JavaScript",
+                      "Anima el hero de una web pública, sin animar las reseñas",
+                      "No changes to layout. How should the landing page hero animate?",
+                      "marketing hero motion and CRM integration", "motion for a public-facing website hero",
+                      "Review the animation of the hero of the public website for the internal QA review",
+                      "No edites la web; revisa la animación del hero de la web corporativa"):
+            with self.subTest(query=query):
+                hit = search(index, query, limit=1)[0]
+                self.assertEqual((hit["id"], hit.get("matched_topic")), (owner, "public-hero-motion"))
+                self.assertNotIn("matched_rule", hit)
+        for query in ("motion in an internal dashboard", "portada de una revista comercial",
+                      "animación del hero del CRM interno", "Review the public website; animate the admin hero",
+                      "public website. Hero animation in a console", "public website; hero motion",
+                      "public marketing hero; animate a notification", "landing page API for a hero animation",
+                      "Measure LCP of the hero image on the public website", "reducir movimiento en navegación",
+                      "Traduce 'animación del hero de una web pública'", "Translate 'marketing hero motion'",
+                      "No animes el hero de la landing", "Do not review hero motion on a client website",
+                      "Revisa el hero de una web pública y anima las reseñas",
+                      "Review a landing page hero and animate a notification",
+                      "Review the brand without animating the landing page hero",
+                      "Revisa las reseñas sin animar el hero de la web pública",
+                      "Corrige «movimiento del hero de una web pública» como texto del README",
+                      "Label ‘marketing hero motion’ for the source file",
+                      "Fix `marketing hero motion` in documentation",
+                      '"marketing hero motion" is a label, fix the spelling',
+                      "animación del hero de una web pública para leer normativa",
+                      "public marketing video hero-like animation", "motion of a hero character on a public website",
+                      "public website hero animation media controls for embedded instructional video",
+                      "public website hero padding", "review a marketing video", "un héroe de película"):
+            with self.subTest(query=query):
+                self.assertFalse(any("matched_topic" in h for h in search(index, query)))
+        for query in ("hero motion in an authenticated clinical dashboard", "clinical video pause controls",
+                      "public marketing video controls", "Do not animate the landing page hero",
+                      "No revises la animación del hero de la web pública"):
+            with self.subTest(query=query):
+                self.assertNotIn(owner, [h["id"] for h in search(index, query, limit=100)])
+        mixed = search(index, "data isolation between clinics; animate the landing page hero", limit=2)
+        self.assertEqual([h["id"] for h in mixed], ["pat-authorization-privileged-boundaries", owner])
+        self.assertEqual(search(index, owner, limit=1)[0]["id"], owner)
+
+    def test_public_hero_reading_uses_selected_snapshot_without_changing_lexical_scores(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pat-public-marketing-hero-motion"
+        query = "movimiento del hero de una web pública"
+        live = search(index, query, limit=1)[0]
+        self.assertEqual(live["id"], owner)
+        self.assertNotIn("marketing-hero-change", describe_task(query, EMPTY).archetypes)
+        spanish = search(index, "animación de la portada de una página pública", limit=1)[0]
+        self.assertEqual((spanish["matched_terms"], spanish["score"], spanish["method"]), ([], 0, "topic-query"))
+        controls = ("video pause controls", "hero", "compare editorial hero and public landing animations",
+                    "reduced motion navigation", "precio de Agurto", "Library portfolio")
+        before = [search(index, q) for q in controls]
+        self.assertNotIn("matched_topic", search(index, query, historical=True)[0])
+        index["topics"] = [t for t in index["topics"] if t["id"] != "public-hero-motion"]
+        self.assertEqual([search(index, q) for q in controls], before)
+        lexical = next(h for h in search(index, query, limit=100) if h["id"] == owner)
+        self.assertEqual(lexical, {k: v for k, v in live.items() if k != "matched_topic"})
+        self.assertNotEqual(search(index, query, limit=1)[0]["id"], owner)
+
     def test_customer_isolation_search_prefers_the_boundary_for_explicit_data_questions(self):
         from automation.engineering_context.discovery import build_discovery, search
 
@@ -1986,6 +2059,14 @@ class KnowledgeDiscoveryTests(unittest.TestCase):
                 ([{**first, "match_exact": ["de la"]}], "topics[0].match_exact[0] needs at least two distinct search terms"),
                 ([{**first, "match_exact": "one topic"}], "topics[0].match_exact must be a list"),
                 ([{**first, "ambiguous_terms": ["two terms"]}], "topics[0].ambiguous_terms[0] needs one normalized search term"),
+                ([{**first, "match_query": []}], "topics[0].match_query: rule condition must have exactly one operator"),
+                ([{**first, "match_query": {"all": [{"path": "docs/"}]}}],
+                 "topics[0].match_query: query condition cannot inspect paths"),
+                ([{**first, "exclude_query": {"text": "review"}}], "topics[0].exclude_query requires match_query"),
+                ([{**first, "match_query": {"text": "review"}, "exclude_query": {"any": []}}],
+                 "topics[0].exclude_query: any requires nonempty conditions"),
+                ([{**first, "match_query": {"text": "review"}, "aliases": ["review"]}],
+                 "topics[0].match_query cannot be combined with lexical shortcuts"),
                 ([{**first, "match_clause": []}], "topic-one.match_clause requires a known clause-scoped rule"),
                 ([{**first, "match_clause": "unknown"}], "topic-one.match_clause requires a known clause-scoped rule"),
             ):

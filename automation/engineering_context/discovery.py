@@ -12,7 +12,7 @@ from string import ascii_lowercase, ascii_uppercase
 from .canonical import stable_hash
 from .discovery_rules import (
     matches_clause, normalize, owner_record_lookup, positive_text, read_registry,
-    validate_landmarks, validate_registry, validate_routes,
+    validate_landmarks, validate_query_condition, validate_registry, validate_routes,
 )
 from .handbook_source import AGENT_CONTEXT_OPEN
 from .visual_directions import CATALOG_PATH as VISUAL_CATALOG_PATH, load_visual_catalog, parse_visual_catalog
@@ -501,6 +501,17 @@ def _taxonomy_topics(taxonomy: dict) -> list[dict]:
             value = topic.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{location}.{field} must be a nonblank string")
+        if "exclude_query" in topic and "match_query" not in topic:
+            raise ValueError(f"{location}.exclude_query requires match_query")
+        if "match_query" in topic:
+            if any(k in topic for k in ("aliases", "match_clause", "match_all", "match_exact", "ambiguous_terms")):
+                raise ValueError(f"{location}.match_query cannot be combined with lexical shortcuts")
+            for key in ("match_query", "exclude_query"):
+                if key in topic:
+                    try:
+                        validate_query_condition(topic[key])
+                    except ValueError as exc:
+                        raise ValueError(f"{location}.{key}: {exc}") from exc
         for field, values in (("artifacts", topic.get("artifacts")), ("aliases", topic.get("aliases", [])),
                               ("match_all", topic.get("match_all", [])), ("match_exact", topic.get("match_exact", [])),
                               ("ambiguous_terms", topic.get("ambiguous_terms", []))):
@@ -551,7 +562,9 @@ def build_discovery(
             raise ValueError(f"taxonomy.v1.json: {topic['id']}.match_clause requires a known clause-scoped rule")
         nodes.append({"id": "topic:" + topic["id"], "type": "topic", "title": topic["title"]})
         for artifact in topic["artifacts"]:
-            aliases.setdefault(artifact, []).extend([topic["title"], *topic.get("aliases", [])])
+            # A query-only topic must not change document terms or historical scores.
+            if "match_query" not in topic:
+                aliases.setdefault(artifact, []).extend([topic["title"], *topic.get("aliases", [])])
             edges.append({"from": "topic:" + topic["id"], "to": artifact, "type": "contains"})
     amendments_by_target: dict[str, set[str]] = {}
     for edge in declared_edges:
@@ -658,13 +671,40 @@ def build_discovery(
     return result
 
 
+def _reading_clauses(query: str) -> str:
+    """Keep quoted copy and separate actions out of reading-only suggestions."""
+    text = normalize(query).strip()
+    quoted = re.compile(r'"[^"\n]+"|“[^“”\n]+”|«[^«»\n]+»|‘[^‘’\n]+’|`[^`\n]+`|(?<!\w)\'[^\'\n]+\'(?!\w)')
+    # An entire pasted query can be quoted. Embedded examples are not instructions.
+    text = text[1:-1] if quoted.fullmatch(text) else quoted.sub(";", text)
+    return re.sub(
+        r"[.!?,]+|\b(?:and|y)\s+(?=(?:animate|animar?|move|mueve|rotate|rota|transition)\b)"
+        r"|\b(?=(?:sin|without)\s+)",
+        ";", text,
+    )
+
+
 def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
     """Resolve navigation hints from this snapshot, independently of lexical scores."""
     focused = set()
     rule_hits = {}
     shortcuts = set()
     incidental = {}
+    query_hits = {}
     for topic in index.get("topics", []):
+        if "match_query" in topic:
+            if historical:
+                continue
+            # Keep each affirmative request together. A bounded reading hint
+            # never emits task predicates or outranks a matched risk rule.
+            clauses = _reading_clauses(query)
+            if matches_clause(topic["match_query"], positive_text(clauses)):
+                for artifact in topic["artifacts"]:
+                    query_hits.setdefault(artifact, topic["id"])
+            elif "exclude_query" in topic and matches_clause(topic["exclude_query"], clauses):
+                for artifact in topic["artifacts"]:
+                    incidental.setdefault(artifact, set()).update(tokens)
+            continue
         groups = [tokens]
         if not historical and "match_clause" in topic:
             # A shortcut cannot join terms across actions or restore an excluded instruction.
@@ -687,7 +727,8 @@ def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
             focused.update(topic["artifacts"])
         if any(set(terms) in groups for terms in map(_terms, topic.get("match_exact", []))):
             shortcuts.update(topic["artifacts"])
-    return focused | shortcuts | rule_hits.keys(), rule_hits, shortcuts, incidental
+    shortcuts.update(query_hits)
+    return focused | shortcuts | rule_hits.keys(), rule_hits, shortcuts, incidental, query_hits
 
 
 def search(index: dict, query: str, *, limit: int = 8, historical: bool = False) -> list[dict]:
@@ -697,7 +738,7 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
     tokens = set(_terms(query))
     query_terms = sorted(tokens)
     long_query = tokens if len(query_terms) >= 48 else None
-    focused, rule_hits, shortcuts, incidental = _topic_matches(index, query, tokens, historical)
+    focused, rule_hits, shortcuts, incidental, query_hits = _topic_matches(index, query, tokens, historical)
     all_documents = index["documents"]
     hidden = set() if historical else {doc["id"] for doc in all_documents if doc["status"] in HISTORICAL}
     documents = [doc for doc in all_documents if doc["id"] not in hidden]
@@ -743,6 +784,10 @@ def search(index: dict, query: str, *, limit: int = 8, historical: bool = False)
             hit["matched_rule"] = rule_hits[uid]
             if not matched:
                 method = "clause-rule"
+        elif uid in query_hits:
+            hit["matched_topic"] = query_hits[uid]
+            if not matched:
+                method = "topic-query"
         elif uid in shortcuts and not matched:
             method = "topic-keywords"
         results.append(hit | {"score": round(score, 6), "matched_terms": matched, "method": method})
