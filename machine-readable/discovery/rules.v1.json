@@ -395,18 +395,36 @@
       "scope": "clause",
       "when": {"all": [
         {"any": [
-          {"text":"\\b(?:aislamiento|separacion) de (?:los )?datos entre (?:las |los )?(?:clientes|cuentas de clientes|clinicas)\\b"},
+          {"text":"\\b(?:aislamiento|separacion) de (?:los )?datos entre (?:las |los )?(?:clientes|cuentas de clientes)\\b"},
+          {"text":"\\b(?:aislamiento|separacion) de (?:los )?(?:datos|expedientes|historiales|registros) (?:por clinica\\b|entre (?:las )?clinicas\\b|de (?:las )?clinicas dentales[?!.]?$)"},
+          {"text":"\\b(?:aislamiento (?:de|entre) (?:los )?inquilinos|(?:aislamiento|separacion) de datos por inquilino) (?:de|en) core\\b"},
+          {"text":"\\b(?:datos|historiales|expedientes|registros) (?:queden |esten )?aislados por clinica\\b"},
           {"text":"\\bdata (?:isolation|separation) (?:between|across) (?:the )?(?:customers|customer accounts|(?:dental )?clinics|dental practices)\\b"},
+          {"text":"\\b(?:(?:patient )?(?:records|data)|patient charts) (?:are |is |stay |remain )?isolated (?:by|per) (?:clinic|dental (?:clinic|practice))\\b"},
           {"text":"\\b(?:clinic|customer|customer account|dental practice) data (?:isolation|separation)\\b"},
-          {"all":[{"text":"\\b(?:aislamiento entre (?:las |los )?(?:clientes|cuentas de clientes|clinicas)|isolation (?:between|across) (?:the )?(?:customers|customer accounts|(?:dental )?clinics|dental practices))\\b"},{"none":[{"text":"\\b(?:(?:patient|sound|acoustic|physical|thermal|respiratory|network|social) isolation|waiting room|sala de espera|distancia fisica)\\b"}]}]},
-          {"text":"\\b(?:(?:clinica|cliente) (?:no )?(?:pued[ae] )?(?:leer|ver|consultar)|acceso a) (?:los )?(?:datos|registros|expedientes) de otr[ao]s? (?:clinicas?|clientes?)\\b"},
-          {"text":"\\b(?:clinic|customer) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) another (?:clinic|customer)['’]s (?:patient )?(?:data|records)\\b"},
-          {"text":"\\b(?:clinics?|customers?) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) (?:the )?(?:patient )?(?:data|records) (?:of|from) (?:another (?:clinic|customer)|other (?:clinics|customers))\\b"},
-          {"text":"\\b(?:clinics|customers) (?:read|view|access) each other['’]s (?:patient )?(?:data|records)\\b"}
+          {"all":[{"text":"\\b(?:aislamiento entre (?:las |los )?(?:clientes|cuentas de clientes|clinicas)|isolation (?:between|across) (?:the )?(?:customers|customer accounts|(?:dental )?clinics|dental practices))\\b"},{"none":[{"text":"\\b(?:(?:patient|sound|acoustic|physical|thermal|respiratory|network|social) isolation|waiting room|sala de espera|distancia fisica|ruido|contagios?|infeccion(?:es)?|infections?|cuarentena|quarantine|transmision cruzada)\\b"}]}]},
+          {"all":[
+            {"any":[
+              {"text":"\\b(?:leer|lea|ver|vea|consultar|consulte|acceder a|acceda a|acceso a) (?:los )?(?:datos|registros) de otras? clinicas?\\b"},
+              {"text":"\\b(?:read(?:ing)?|view(?:ing)?|access(?:ing)?|see(?:ing)?) another (?:clinic|dental (?:clinic|practice))['’]s (?:data|records?)\\b"},
+              {"text":"\\b(?:read|view|access|see) (?:the |a )?(?:data|records?) (?:of|from) (?:another (?:clinic|dental (?:clinic|practice))|other (?:clinics|dental (?:clinics|practices)))\\b"}
+            ]},
+            {"none":[{"text":"\\b(?:(?:clinic|practice)['’]s public web\\s?site|(?:clinic|practice|data|records?) (?:on google maps|in (?:the )?public (?:price )?directory)|clinica(?: dental)? (?:publicados en (?:su |la )?web|en (?:el )?(?:directorio publico|buscador publico|google maps)))\\b"}]}
+          ]},
+          {"text":"\\b(?:leer|lea|ver|vea|consultar|consulte|acceder a|acceda a|acceso a) (?:los )?(?:expedientes|historiales(?: clinicos)?|(?:datos|registros) de (?:los )?pacientes) de otras? clinicas?\\b"},
+          {"text":"\\b(?:(?:cliente|clinica(?: dental)?) (?:no )?(?:pued[ae] )?(?:leer|ver|consultar)|acceso a) (?:los )?(?:datos|registros|expedientes) de otros? clientes?\\b"},
+          {"text":"\\bclinica(?: dental)? (?:no )?(?:(?:pued[ae]|debe) )?(?:leer|lea|ver|vea|consultar|consulte|acceder a|acceda a) (?:los )?(?:datos|registros|expedientes|historiales(?: clinicos)?) de otra(?: en core)?[?!.]?$"},
+          {"text":"\\b(?:read(?:ing)?|view(?:ing)?|access(?:ing)?|see(?:ing)?) another (?:clinic|dental (?:clinic|practice))['’]s patient (?:data|records?|charts?)\\b"},
+          {"text":"\\b(?:read|view|access|see) (?:the |a )?patient (?:data|records?|charts?) (?:of|from) (?:another (?:clinic|dental (?:clinic|practice))|other (?:clinics|dental (?:clinics|practices)))\\b"},
+          {"text":"\\b(?:clinic|dental practice) (?:can(?:not)? |may )?(?:not )?(?:read|view|access|see) another(?: practice)?['’]s (?:patient )?(?:records|data)\\b"},
+          {"text":"\\b(?:clinic|customer) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) another customer['’]s (?:patient )?(?:data|records)\\b"},
+          {"text":"\\b(?:clinics?|customers?) (?:(?:can|may) (?:not )?|cannot |can['’]t )?(?:read|view|access) (?:the )?(?:patient )?(?:data|records) (?:of|from) (?:another customer|other customers)\\b"},
+          {"text":"\\b(?:clinics|customers|dental practices) (?:read|view|access|see) each other['’]s (?:patient )?(?:data|records)\\b"}
         ]},
         {"none": [
-          {"text":"\\b(?:translat(?:e[ds]?|ing|ion of)|tradu[cz]\\w*)\\b"},
-          {"text":"\\b(?:no (?:eval\\w*|comprueb\\w*|analic\\w*)|do not (?:assess|evaluate|check)|without (?:assessing|evaluating|checking)|excluding|except|not|sin (?:evaluar|comprobar)) (?:the |el |la )?(?:data |customer |clinic )?(?:isolation|separation|aislamiento|separacion)\\b"}
+          {"text":"\\b(?:translat(?:e[ds]?|ing|ion of)|rephrase|is grammatical|como se dice|parafrase\\w*|tradu[cz]\\w*)\\b"},
+          {"text":"\\b(?:no si|not whether|no (?:hace falta )?(?:pregunt\\w*|eval\\w*|compr(?:ueb|ob)\\w*|anali[cz]\\w*) (?:si|que|(?:el )?acceso)|(?:do not (?:ask|assess|evaluate|check)|avoid checking|skip review of|ignore) (?:whether|if|that|(?:the )?access))\\b"},
+          {"text":"\\b(?:no (?:eval\\w*|compr(?:ueb|ob)\\w*|anali[cz]\\w*)|do not (?:assess|evaluate|check)|without (?:assessing|evaluating|checking)|excluding|except|not|sin (?:evaluar|comprobar)) (?:the |el |la )?(?:data |customer |clinic )?(?:isolation|separation|aislamiento|separacion)\\b"}
         ]}
       ]},
       "emit": ["operation:authorization","capability:auth","risk:authorization","risk:tenant-isolation","boundary:privileged"]
