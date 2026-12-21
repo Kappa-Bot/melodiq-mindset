@@ -240,6 +240,13 @@ def _has_path_condition(condition: dict) -> bool:
     return operator in {"all", "any", "none"} and any(_has_path_condition(child) for child in value)
 
 
+def validate_query_condition(condition: dict) -> None:
+    """Search hints use the text grammar without path evidence or execution outputs."""
+    _validate_condition(condition)
+    if _has_path_condition(condition):
+        raise ValueError("query condition cannot inspect paths")
+
+
 def validate_registry(registry: dict) -> None:
     if not isinstance(registry, dict) or registry.get("schema") != "discovery-rules/v1" or not isinstance(registry.get("rules"), list):
         raise ValueError("unsupported discovery rule registry")
