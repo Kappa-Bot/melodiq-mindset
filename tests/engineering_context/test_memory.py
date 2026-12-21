@@ -77,6 +77,7 @@ class MemoryStoreTests(unittest.TestCase):
                 self.assertEqual({edge["evidence"] for edge in found["route"]}, {"first", "second"})
                 short = self.db.query(start, access=ALPHA, byte_budget=1800, **options)
                 self.assertIn("context_bytes", short["bounds"])
+                self.assertLessEqual(len(canonical_json(short).encode("utf-8")), 1800)
                 self.assertEqual(len(short["route"]), 1)
                 self.assertEqual(short["status"], "PARTIAL" if direction == "out" else "CONTRADICTORY")
         self.assertEqual(self.db.query("a", target="b", depth=1, access=ALPHA)["status"], "COMPLETE")
@@ -325,6 +326,10 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual([x["revision"] for x in history["versions"]], ["withdrawn", "r2", "r1"])
         self.assertTrue(history["versions"][0]["withdrawn"])
         self.assertEqual(self.db.history("doc", limit=1)["status"], "PARTIAL")
+        bounded = self.db.history("doc", limit=2, byte_budget=750)
+        self.assertEqual(bounded["bounds"], ["result_limit", "context_bytes"])
+        self.assertEqual(bounded["versions"], history["versions"][:1])
+        self.assertLessEqual(len(canonical_json(bounded).encode("utf-8")), 750)
 
     def test_retirement_cancels_previously_recorded_future_versions(self):
         scheduled = source("plan", Node("plan:alpha", "prospective", "Plan Alpha"), at=FUTURE)
@@ -434,6 +439,60 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertGreater(self.db.reindex(), 0)
         self.assertTrue(self.db.integrity()["ok"])
         self.assertEqual(self.db.query("animacion")["nodes"][0], found)
+
+    def test_ranked_recall_keeps_a_prefix_when_a_shorter_match_would_fit(self):
+        first = Node("a", "procedural", "Shared", "á" * 550)
+        second = Node("b", "procedural", "Shared")
+        self.db.sync([source("docs", first, second)])
+        for text, seeds in (("shared", ()), ("", ("a", "b"))):
+            with self.subTest(text=text):
+                full = self.db.query(text, seeds=seeds)
+                self.assertEqual([n["id"] for n in full["nodes"]], ["a", "b"])
+                short = self.db.query(text, seeds=seeds, byte_budget=1400)
+                self.assertEqual((short["status"], short["bounds"]), ("PARTIAL", ["context_bytes"]))
+                self.assertEqual(short["nodes"], [])
+                # The full leading record and all possible final flags fit with less than 128 bytes to spare.
+                prefix = full | {"nodes": full["nodes"][:1], "status": "CONTRADICTORY",
+                                 "bounds": ["context_bytes", "degree_limit"]}
+                budget = len(canonical_json(prefix).encode("utf-8"))
+                result = self.db.query(text, seeds=seeds, byte_budget=budget)
+                self.assertEqual(result["nodes"], full["nodes"][:1])
+                self.assertEqual(result["bounds"], ["context_bytes"])
+                self.assertLessEqual(len(canonical_json(result).encode("utf-8")), budget)
+
+    def test_ranked_recall_checks_visible_conflicts_after_a_missing_hit(self):
+        nodes = (Node("a", "semantic", "First"), Node("b", "semantic", "Large", "x" * 1200),
+                 Node("c", "semantic", "Short"))
+        facts = (relation("a", "related", "c", "link.md"),
+                 Fact("one", "a", "has_value", value="amber", evidence="old.md"),
+                 Fact("two", "a", "has_value", value="jade", evidence="new.md"))
+        self.db.sync([source("docs", *nodes, facts=facts)])
+        result = self.db.query("", seeds=("a", "b", "c"), depth=1, byte_budget=1900)
+        self.assertEqual([n["id"] for n in result["nodes"] if n["reason"] == "mindset_route"], ["a"])
+        self.assertEqual(result["status"], "CONTRADICTORY")
+        self.assertIn("context_bytes", result["bounds"])
+        self.assertLessEqual(len(canonical_json(result).encode("utf-8")), 1900)
+        expanded = self.db.query("", seeds=("a", "b", "c"), depth=1, relations=("related",), byte_budget=2200)
+        self.assertEqual([(n["id"], n["reason"]) for n in expanded["nodes"]],
+                         [("a", "mindset_route"), ("c", "related")])
+        self.assertEqual([f["evidence"] for f in expanded["facts"]], ["link.md"])
+
+    def test_ranked_recall_reserves_space_for_late_bounds_and_contradiction(self):
+        from automation.engineering_context.memory_store import MAX_NEIGHBORS
+
+        nodes = (Node("a", "semantic", "Señal"), Node("b", "semantic", "Other"))
+        facts = (relation("a", "depends_on", "b", "link.md"),) + tuple(
+            Fact(f"value:{i}", "a", "has_value", value=str(i), evidence="señal.md")
+            for i in range(MAX_NEIGHBORS + 1))
+        self.db.sync([source("docs", *nodes, facts=facts)])
+        expected = self.db.query("a", depth=1, limit=1, byte_budget=4096)
+        expected.update(facts=[], conflicts=[], bounds=["degree_limit", "result_limit", "context_bytes"])
+        budget = len(canonical_json(expected).encode("utf-8"))
+        result = self.db.query("a", depth=1, limit=1, byte_budget=budget)
+        self.assertEqual(result["status"], "CONTRADICTORY")
+        self.assertEqual(result["bounds"], expected["bounds"])
+        self.assertEqual(result["nodes"], expected["nodes"])
+        self.assertLessEqual(len(canonical_json(result).encode("utf-8")), budget)
 
     def test_limits_apply_to_high_degree_cycles_and_query_bytes(self):
         nodes = tuple(Node(f"work:{i}", "relational", f"Task {i}") for i in range(150))
