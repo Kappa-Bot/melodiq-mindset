@@ -691,19 +691,34 @@ def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
     shortcuts = set()
     incidental = {}
     query_hits = {}
+    reading = exclusions = None
     for topic in index.get("topics", []):
         if "match_query" in topic:
             if historical:
                 continue
             # Keep each affirmative request together. A bounded reading hint
             # never emits task predicates or outranks a matched risk rule.
-            clauses = _reading_clauses(query)
-            if matches_clause(topic["match_query"], positive_text(clauses)):
+            if reading is None:
+                exclusions = _reading_clauses(query)
+                reading = positive_text(exclusions)
+                # Only a translation request can use a literal phrase as an
+                # exclusion. Embedded quotations never provide positive evidence.
+                raw = normalize(query).strip()
+                translation = re.fullmatch(
+                    r"(?:(?:please|por favor)\s*,?\s+)?((?:translate|traduce(?:me)?|traducir)\s+[^;\n.!?]+[.!?]?)", raw,
+                )
+                if translation:
+                    exclusions = translation[1]
+            if matches_clause(topic["match_query"], reading):
                 for artifact in topic["artifacts"]:
                     query_hits.setdefault(artifact, topic["id"])
-            elif "exclude_query" in topic and matches_clause(topic["exclude_query"], clauses):
-                for artifact in topic["artifacts"]:
-                    incidental.setdefault(artifact, set()).update(tokens)
+            elif "exclude_query" in topic:
+                # A negated request cannot discard lexical evidence from a
+                # separate action about the same document.
+                for clause in exclusions.split(";"):
+                    if matches_clause(topic["exclude_query"], clause):
+                        for artifact in topic["artifacts"]:
+                            incidental.setdefault(artifact, set()).update(_terms(clause))
             continue
         groups = [tokens]
         if not historical and "match_clause" in topic:

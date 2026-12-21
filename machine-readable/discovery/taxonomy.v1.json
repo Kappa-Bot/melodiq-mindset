@@ -31,6 +31,24 @@
       ]},
       "artifacts":["pat-public-marketing-hero-motion"]
     },
+    {
+      "id":"page-transitions",
+      "title":"Page transitions and navigation continuity",
+      "match_query":{"all":[
+        {"any":[
+          {"text":"\\b(?:page|route|screen|view|navigation)[- ]transitions?\\b|\\b(?:transitions?|animations?)\\s+(?:between|across|during)\\s+(?:the\\s+)?(?:pages|routes|screens|views|navigation)\\b"},
+          {"text":"\\b(?:transicion|animacion)(?:es)?\\s+(?:(?:de|entre|al|durante)\\s+(?:la\\s+|las\\s+)?)?(?:navegacion|navegar|paginas?|rutas?|vistas?|pantallas?)\\b"},
+          {"all":[{"text":"\\b(?:focus|foco|motion|movimiento|animacion(?:es)?|animar?|animat(?:ions?|es?|ed|ing))\\b"},{"text":"\\b(?:(?:route|page|view|screen)\\s+changes?|(?:changing|switching|navigating)\\s+between\\s+(?:pages|routes|views|screens)|(?:cambiar|cambios?)\\s+de\\s+(?:pagina|ruta|vista|pantalla)|al\\s+navegar|after\\s+navigation|navegar\\s+entre\\s+(?:paginas|rutas|vistas|pantallas))\\b"}]}
+        ]},
+        {"none":[{"text":"\\b(?:no(?!\\s+(?:motion|animation|animacion)\\b)|not|never|don['’]t|sin|without|skip|excluding|tradu\\w*|translat\\w*|readme)\\b"},{"text":"\\b(?:apis?|backend|server|servidor|gateway|http|network|redes|migration|migracion|workflow|database|sql|logistics|logistica|maps?|mapas?|trips?|flights?|vuelos?)\\b"},{"text":"\\b(?:admin|operator|operador|crm|sidebar|shell|barra\\s+lateral|consol[ea]|native|nativ[ao]|ios|android|hero|gallery|galeria|videos?|slides?|pdf)\\b"}]}
+      ]},
+      "exclude_query":{"any":[
+        {"text":"\\b(?:no|not|never|don['’]t|sin|without|skip|excluding)\\s+(?:\\w+\\s+){0,4}(?:(?:page|route|view|screen)\\s+transitions?|transicion(?:es)?\\s+(?:de|entre)\\s+(?:paginas?|rutas?|vistas?|pantallas?))\\b"},
+        {"text":"^(?:transitions?\\s+between\\s+(?:workflow|order|database)\\s+states|transicion(?:es)?\\s+entre\\s+estados\\s+del?\\s+(?:pedido|flujo\\s+de\\s+trabajo))$"},
+        {"text":"^(?:translate|traduce(?:me)?|traducir)\\s+(?:(?:the|las?|el)\\s+)?(?:(?:words?|phrase|label|palabras?|frase|etiqueta)\\s+)?[\\x22'“‘«`]?(?:page\\s+transitions?|transicion(?:es)?\\s+(?:entre|de)\\s+paginas?)\\b"}
+      ]},
+      "artifacts":["pat-interaction-continuity"]
+    },
     {"id":"motion-continuity","title":"Reduced motion and navigation continuity","aliases":["reducir movimiento reducido navegacion transiciones interrumpidas","reduced motion preference navigation interruptions"],"match_all":["reducir movimiento","movimiento reducido","reduced motion navigation"],"artifacts":["pat-interaction-continuity"]},
     {"id":"coding-agent-interoperability","title":"Coding agent hook isolation, prompt continuity and safe offline recovery","aliases":["agentes de codigo codex claude cursor gemini copilot windsurf cline opencode hooks bloqueo detencion sesiones preflight actualizacion manual sin bloqueo","coding agent hooks prompt admission no blocking manual handbook refresh multi client safe hook inventory offline recovery"],"artifacts":["ref-coding-agent-hook-isolation","exe-coding-agent-hook-audit","pb-handbook-discovery-and-update"]},
     {"id":"quality-audit","title":"Cross-domain engineering quality audits and actionable findings","aliases":["auditoria integral calidad global revisar todos los flancos ui ux rendimiento seguridad privacidad bugs errores compliance hallazgos issues deduplicados","holistic quality audit overall engineering review ux ui security performance privacy reliability review findings evidence"],"artifacts":["pb-engineering-quality-audit","pat-risk-based-verification-matrix"]},

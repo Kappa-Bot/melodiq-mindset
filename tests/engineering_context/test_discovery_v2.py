@@ -142,6 +142,61 @@ class DiscoveryRoutingTests(unittest.TestCase):
         single = describe_task("Review the permissions for the receptionist at a single clinic", EMPTY)
         self.assertEqual(build_repo_route(EMPTY, single)["verification"], ["authorization-negative"])
 
+    def test_page_transition_reading_respects_task_boundaries_and_shell_owners(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pat-interaction-continuity"
+        for query in ("page transition between routes", "interrupted page transitions",
+                      "transition between screens", "page transitions during navigation",
+                      "keyboard focus after route transitions", "route changes with reduced motion",
+                      "transiciones entre páginas", "transición entre rutas de una web",
+                      "animación al cambiar de ruta", "foco después de navegar entre páginas",
+                      "page transitions with no animation", "animación entre páginas",
+                      "animated route change", "animar el cambio de página",
+                      "No revises las transiciones de página; revisa cómo mantener el foco al navegar",
+                      "No revises la API; revisa las transiciones de navegación"):
+            with self.subTest(query=query):
+                hit = search(index, query, limit=1)[0]
+                self.assertEqual((hit["id"], hit.get("matched_topic")), (owner, "page-transitions"))
+                self.assertNotIn("matched_rule", hit)
+        for query in ("transición entre versiones de la ruta de API",
+                      "API route transition during a backend migration", "flight route transitions",
+                      "transition between routes in the server router", "screen transitions in native iOS",
+                      "gateway route transitions for HTTP requests", "route transitions in an internal CRM",
+                      "route transition in a logistics planner", "transiciones de ruta del servidor",
+                      "route transitions in an authenticated operator console sidebar",
+                      "transición entre pantallas de la consola del operador",
+                      "landing page hero transitions", "review the page; transition the workflow",
+                      "Review the UI without adding page transitions", "Do not review page transitions",
+                      "Page transitions in a video editor", "Translate ‘page transitions’",
+                      "No revisar las transiciones de página", "traduce «transiciones entre páginas»",
+                      "transition between workflow states"):
+            with self.subTest(query=query):
+                self.assertNotIn("page-transitions", [h.get("matched_topic") for h in search(index, query)])
+        for query in ("No revisar las transiciones de página", "traduce «transiciones entre páginas»",
+                      "No revises las transiciones entre páginas", "No revises las transiciones de ruta",
+                      'Please translate "page transitions"', 'Por favor, traduce "transiciones entre páginas"',
+                      "Traduce las palabras «transiciones entre páginas»", "Translate `page transitions`",
+                      "transition between workflow states", "Do not review page transitions"):
+            with self.subTest(query=query):
+                self.assertNotIn(owner, [h["id"] for h in search(index, query)])
+        for query, expected in (('Read the sample "do not animate the public website hero" for tone',
+                                 "pat-public-marketing-hero-motion"),
+                                ('Use the exact heading "No page transitions"', owner)):
+            with self.subTest(query=query):
+                hits = search(index, query, limit=100)
+                self.assertIn(expected, [h["id"] for h in hits])
+                self.assertFalse(any("matched_topic" in h for h in hits))
+        separate = "Do not review page transitions; review reduced motion in the app"
+        self.assertIn(owner, [h["id"] for h in search(index, separate, limit=100)])
+        shell = "route transitions in an authenticated operator console sidebar"
+        self.assertEqual(search(index, shell, limit=1)[0]["id"], "pat-operator-console-shell-interactions")
+        mixed = search(index, "data isolation between clinics; page transitions", limit=2)
+        self.assertEqual([r["id"] for r in mixed], ["pat-authorization-privileged-boundaries", owner])
+        self.assertEqual(search(index, "landing page hero transitions", limit=1)[0]["id"],
+                         "pat-public-marketing-hero-motion")
+
     def test_public_hero_reading_needs_motion_and_a_public_surface_in_one_clause(self):
         from automation.engineering_context.discovery import build_discovery, search
 
