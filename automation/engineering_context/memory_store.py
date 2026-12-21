@@ -366,10 +366,12 @@ def _fact(row: sqlite3.Row) -> dict:
                                     "verification", "valid_from", "valid_until")} | {"provenance": _receipt(row)}
 
 
-def _append_bounded(result: dict, key: str, item: dict | str) -> bool:
-    # Reserve room for final status and bounds. Do not truncate references or assertions.
+def _append_bounded(result: dict, key: str, item: dict, *, pending_bounds: tuple[str, ...] = ()) -> bool:
     result[key].append(item)
-    if len(canonical_json(result).encode("utf-8")) + 128 <= result["bytes_budget"]:
+    # Measure a complete record with the longest status and every bound still possible.
+    bounds = sorted({"context_bytes", *result["bounds"], *pending_bounds})
+    reserved = result | {"status": "CONTRADICTORY", "bounds": bounds}
+    if len(canonical_json(reserved).encode("utf-8")) <= result["bytes_budget"]:
         return True
     result[key].pop()
     if "context_bytes" not in result["bounds"]:
@@ -468,12 +470,20 @@ class _Visible:
                 relations: tuple[str, ...], result: dict) -> dict:
         if len(initial) > limit:
             self._bounds(result, "result_limit")
+        # Literal checks can reach the degree limit even without graph expansion.
+        pending = ("degree_limit", "result_limit") if depth else ("degree_limit",)
+
+        def append(key: str, item: dict) -> bool:
+            return _append_bounded(result, key, item, pending_bounds=pending)
+
         seen: set[str] = set()
         frontier = deque()
         for row, reason in initial[:limit]:
-            if _append_bounded(result, "nodes", _node(row, reason)):
-                seen.add(row["id"])
-                frontier.append((row["id"], 0))
+            # A shorter, lower-ranked match must never displace a better visible match.
+            if not append("nodes", _node(row, reason)):
+                break
+            seen.add(row["id"])
+            frontier.append((row["id"], 0))
         fact_ids = set()
         while frontier:
             identity, hops = frontier.popleft()
@@ -489,12 +499,12 @@ class _Visible:
                         self._bounds(result, "result_limit")
                         continue
                     target = self.node(next_id, None)
-                    if not _append_bounded(result, "nodes", _node(target, fact["relation"])):
+                    if not append("nodes", _node(target, fact["relation"])):
                         continue
                     seen.add(next_id)
                     frontier.append((next_id, hops + 1))
                 key = (fact["source"], fact["id"])
-                if key not in fact_ids and _append_bounded(result, "facts", _fact(fact)):
+                if key not in fact_ids and append("facts", _fact(fact)):
                     fact_ids.add(key)
         literal_subjects = sorted(seen) if not relations or "has_value" in relations else ()
         for identity in literal_subjects:
@@ -502,13 +512,13 @@ class _Visible:
                 WHERE subject=? AND relation='has_value' ORDER BY value,source,id LIMIT ?""", (identity, MAX_NEIGHBORS + 1)))
             for literal in conflicting[:MAX_NEIGHBORS]:
                 key = (literal["source"], literal["id"])
-                if key not in fact_ids and _append_bounded(result, "facts", _fact(literal)):
+                if key not in fact_ids and append("facts", _fact(literal)):
                     fact_ids.add(key)
             if len(conflicting) > MAX_NEIGHBORS:
                 self._bounds(result, "degree_limit")
             if len({item["value"] for item in conflicting}) > 1:
                 result["status"] = "CONTRADICTORY"
-                _append_bounded(result, "conflicts", {"subject": identity, "assertions": [_fact(row) for row in conflicting[:MAX_NEIGHBORS]]})
+                append("conflicts", {"subject": identity, "assertions": [_fact(row) for row in conflicting[:MAX_NEIGHBORS]]})
         if any(fact["relation"] == "contradicts" for fact in result["facts"]):
             result["status"] = "CONTRADICTORY"
         if result["nodes"] and result["status"] != "CONTRADICTORY":

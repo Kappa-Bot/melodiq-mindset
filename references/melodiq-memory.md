@@ -3,10 +3,10 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.3"
+version: "1.4"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
-last_verified: 2026-12-17
+last_verified: 2026-12-21
 review_due: 2027-03-01
 ---
 
@@ -27,6 +27,8 @@ python -m automation.engineering_context memory history --db PATH --source minds
 ```
 
 For current public guidance, use `query --root . --text` from the selected checkout. It ranks the first `--limit` candidates with Handbook search and reads their visible records in that order. Check the source locator, version, scope and review date before applying an answer. Missing, withdrawn or kind-filtered candidates leave gaps. Only the public Mindset collection participates, including during graph expansion.
+
+If `bounds` contains `context_bytes`, the ranked list stops at the first visible record that does not fit. The list can be empty. Increase `--bytes` for a query or `--memory-bytes` for context and retry. Both accept 512 to 65536 bytes of compact UTF-8 JSON. Expanded neighbors carry their relation in `reason` and can still supply evidence for returned records. Check for `CONTRADICTORY` even when its supporting details exceed the budget.
 
 For a direct question about a named product's prices or portfolio, check for `owner_source_required`. Current Handbook search, `explain` and `context` leave the reading list empty for recognized requests. Verified Memory returns `UNAVAILABLE` without filling the gap with keyword matches. Confirm the product and consult its authorized current price list, offer or portfolio. An empty result says nothing about whether the owner has made a decision.
 
@@ -93,6 +95,14 @@ Use `withdraw` for an effective-time retirement. Use `purge` for an authorized p
 The code-only panel measured 12 preselected tasks over seven synthetic files. Existing lookup supported two answers, Graphify supported eleven, and the hybrid supported twelve. Both code-aware options recovered all eight labeled source locations. Mindset supplied the documentary answer, and Graphify supplied the tested code relationships. This is panel evidence for a replaceable adapter. Broader runtime coverage, private-source availability and token or money savings need separate measurements.
 
 ## Resolve a public reference from Bridge
+
+For a technical question without a pinned reference, you can go directly to Handbook search. This also works when Bridge returns no useful route. From the selected checkout, run the following command without a Memory database.
+
+```text
+python -m automation.engineering_context search --root . --query "how to trace a decision in Memory" --limit 1
+```
+
+Check `local_availability` and open the indicated source. This example leads to `ref-melodiq-memory`. To inspect the public evidence for your question, pass it to `memory query --db PATH --root . --text`. A ranked match cannot replace a pinned reference.
 
 `memory public-catalog` exports public document metadata and direct relations. After verifying the release, copy the exact ID and the full `sha256` field from its catalog record or the Bridge `--memory-id` result. With a local Memory database and the selected checkout, replace `PATH` and `DOCUMENT_HASH` below.
 
