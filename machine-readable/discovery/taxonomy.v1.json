@@ -16,6 +16,16 @@
       "artifacts":["pat-authorization-privileged-boundaries"]
     },
     {
+      "id":"report-columns",
+      "title":"Reading and comparing columns in reports",
+      "unless_clause":"schema-change",
+      "match_query":{"all":[
+        {"text":"\\b(?:por columnas en|by columns in|las columnas (?:del|de)|(?:columns|column (?:headers|headings|order)) (?:in|of))\\b"},
+        {"text":"\\b(?:report|informe|html table|tabla (?:html|de (?:clinicas|ventas|clientes)))\\b"}
+      ]},
+      "artifacts":["std-ui-ux-quality-baseline"]
+    },
+    {
       "id":"public-hero-motion",
       "title":"Motion in public marketing heroes",
       "match_query":{"all":[

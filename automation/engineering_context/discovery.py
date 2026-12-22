@@ -501,8 +501,9 @@ def _taxonomy_topics(taxonomy: dict) -> list[dict]:
             value = topic.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{location}.{field} must be a nonblank string")
-        if "exclude_query" in topic and "match_query" not in topic:
-            raise ValueError(f"{location}.exclude_query requires match_query")
+        for field in ("exclude_query", "unless_clause"):
+            if field in topic and "match_query" not in topic:
+                raise ValueError(f"{location}.{field} requires match_query")
         if "match_query" in topic:
             if any(k in topic for k in ("aliases", "match_clause", "match_all", "match_exact", "ambiguous_terms")):
                 raise ValueError(f"{location}.match_query cannot be combined with lexical shortcuts")
@@ -556,10 +557,9 @@ def build_discovery(
     clause_rules = {row["id"] for row in registries.get("rules.v1.json", {}).get("rules", [])
                     if row.get("scope") == "clause"}
     for topic in topics:
-        if "match_clause" in topic and (
-            not isinstance(topic["match_clause"], str) or topic["match_clause"] not in clause_rules
-        ):
-            raise ValueError(f"taxonomy.v1.json: {topic['id']}.match_clause requires a known clause-scoped rule")
+        for field in ("match_clause", "unless_clause"):
+            if field in topic and (not isinstance(topic[field], str) or topic[field] not in clause_rules):
+                raise ValueError(f"taxonomy.v1.json: {topic['id']}.{field} requires a known clause-scoped rule")
         nodes.append({"id": "topic:" + topic["id"], "type": "topic", "title": topic["title"]})
         for artifact in topic["artifacts"]:
             # A query-only topic must not change document terms or historical scores.
@@ -686,6 +686,13 @@ def _reading_clauses(query: str) -> str:
 
 def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
     """Resolve navigation hints from this snapshot, independently of lexical scores."""
+    def clause_matches(rule: str) -> bool:
+        condition = next((node["condition"] for node in index["nodes"] if node["id"] == "rule:" + rule), None)
+        if condition is None:
+            raise ValueError(f"missing discovery clause rule: {rule}")
+        return matches_clause(condition, positive)
+
+    positive = normalize(positive_text(query)) if not historical else ""
     focused = set()
     rule_hits = {}
     shortcuts = set()
@@ -710,6 +717,12 @@ def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
                 if translation:
                     exclusions = translation[1]
             if matches_clause(topic["match_query"], reading):
+                # Use the same affirmative clauses for the hint and its guard.
+                # Reading punctuation can otherwise detach a negated object.
+                if "unless_clause" in topic and (
+                    not matches_clause(topic["match_query"], positive) or clause_matches(topic["unless_clause"])
+                ):
+                    continue
                 for artifact in topic["artifacts"]:
                     query_hits.setdefault(artifact, topic["id"])
             elif "exclude_query" in topic:
@@ -724,12 +737,8 @@ def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
         if not historical and "match_clause" in topic:
             # A shortcut cannot join terms across actions or restore an excluded instruction.
             rule = topic["match_clause"]
-            condition = next((node["condition"] for node in index["nodes"] if node["id"] == "rule:" + rule), None)
-            if condition is None:
-                raise ValueError(f"missing discovery clause rule: {rule}")
-            positive = normalize(positive_text(query))
             groups = [set(_terms(part)) for part in positive.split(";") if part.strip()]
-            if matches_clause(condition, positive):
+            if clause_matches(rule):
                 for artifact in topic["artifacts"]:
                     rule_hits.setdefault(artifact, rule)
         if not historical and topic.get("ambiguous_terms"):
