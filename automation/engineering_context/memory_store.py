@@ -519,6 +519,10 @@ class _Visible:
                         continue
                     seen.add(next_id)
                     frontier.append((next_id, hops + 1))
+                # Both endpoints are included. Keep the visible conflict even
+                # when the response cannot fit its full evidence record.
+                if fact["relation"] == "contradicts":
+                    result["status"] = "CONTRADICTORY"
                 key = (fact["source"], fact["id"])
                 if key not in fact_ids and append("facts", _fact(fact)):
                     fact_ids.add(key)
@@ -536,8 +540,6 @@ class _Visible:
             if assertions:
                 result["status"] = "CONTRADICTORY"
                 append("conflicts", {"subject": identity, "assertions": [_fact(row) for row in assertions]})
-        if any(fact["relation"] == "contradicts" for fact in result["facts"]):
-            result["status"] = "CONTRADICTORY"
         if result["nodes"] and result["status"] != "CONTRADICTORY":
             exact = len(initial) == 1 and initial[0][1] == "exact_id"
             result["status"] = "COMPLETE" if exact and not depth and not result["bounds"] else "PARTIAL"

@@ -103,6 +103,23 @@ class CognitionTests(FixtureStore):
         self.assertTrue(result["metacognition"]["review_required"])
         self.assertEqual(result["route"][0]["evidence"], "change.md")
 
+    def test_bounded_expansion_requires_review_when_the_conflict_detail_does_not_fit(self):
+        note = "x" * 1050
+        self.register("prior", note=note)
+        self.register("mid", note=note, facts=(relation("mid", "requires", "prior", "step.md"),))
+        self.register("new", note=note, scope="lab.alpha",
+                      facts=(relation("new", "contradicts", "mid", "change.md"),))
+        case = {"subject": "prior", "relations": ["requires", "contradicts"]}
+        result = self.run_case("impact", case, access=ALPHA)["result"]
+        self.assertEqual([row["reason"] for row in result["nodes"]], ["exact_id", "requires", "contradicts"])
+        self.assertEqual([row["relation"] for row in result["facts"]], ["requires"])
+        self.assertIn("context_bytes", result["bounds"])
+        self.assertEqual(result["status"], "CONTRADICTORY")
+        self.assertTrue(result["metacognition"]["review_required"])
+        denied = self.run_case("impact", case, access=BETA)["result"]
+        self.assertFalse(denied["metacognition"]["review_required"])
+        self.assertNotIn("contradicts", canonical_json(denied))
+
     def test_temporal_fact_intervals_and_competing_claims(self):
         facts = (
             Fact("prior", "release-gate", "has_value", value="amber", evidence="old.md", valid_until=TODAY),

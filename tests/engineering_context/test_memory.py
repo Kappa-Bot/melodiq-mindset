@@ -82,6 +82,28 @@ class MemoryStoreTests(unittest.TestCase):
                 self.assertEqual(short["status"], "PARTIAL" if direction == "out" else "CONTRADICTORY")
         self.assertEqual(self.db.query("a", target="b", depth=1, access=ALPHA)["status"], "COMPLETE")
 
+    def test_bounded_expansion_keeps_conflicts_only_between_included_nodes(self):
+        nodes = (Node("a", "semantic", "Señal"), Node("b", "semantic", "Change"))
+        conflict = relation("a", "contradicts", "b", "private.md")
+        self.db.sync([source("docs", *nodes), source("detail", scope="team.alpha", facts=(conflict,))])
+        for start, direction in (("a", "out"), ("b", "in")):
+            with self.subTest(direction=direction):
+                options = dict(direction=direction, depth=1, byte_budget=1700)
+                for text, seeds in ((start, ()), ("", ("a", "b"))):
+                    result = self.db.query(text, seeds=seeds, access=ALPHA, **options)
+                    self.assertEqual({row["id"] for row in result["nodes"]}, {"a", "b"})
+                    self.assertEqual((result["facts"], result["bounds"]), ([], ["context_bytes"]))
+                    self.assertEqual(result["status"], "CONTRADICTORY")
+                    self.assertLessEqual(len(canonical_json(result).encode("utf-8")), 1700)
+                    denied = self.db.query(text, seeds=seeds, access=BETA, **options)
+                    filtered = self.db.query(text, seeds=seeds, access=ALPHA, relations=("related",), **options)
+                    self.assertEqual(denied, filtered)
+                    self.assertEqual(denied["status"], "PARTIAL")
+                for bound in ({"byte_budget": 1100}, {"limit": 1}):
+                    short = self.db.query(start, access=ALPHA, **(options | bound))
+                    self.assertEqual([row["id"] for row in short["nodes"]], [start])
+                    self.assertEqual(short["status"], "PARTIAL")
+
     def test_trace_never_emits_an_edge_without_the_starting_node(self):
         first = Node("a", "semantic", "First", "x" * 1000)
         last = Node("b", "semantic", "Last")
