@@ -262,7 +262,8 @@ class MemoryStoreTests(unittest.TestCase):
         self.db.sync([source("private", Node("secret", "semantic", "Agurto Library private sentinel"),
                              scope="team.alpha")])
         options = ("query", "--root", str(self.path.parent), "--sha256", pin, "--text")
-        for query in ("Agurto prices", "cartera de Library"):
+        for query in ("Agurto prices", "cartera de Library", "¿Me puedes mostrar los precios de Agurto?",
+                      "What does Agurto charge?", "¿Qué hay en la cartera de Library?", "What's in Library’s portfolio?"):
             with self.subTest(query=query):
                 self.assertTrue(self.run_memory("query", "--text", query)[1]["nodes"])
                 code, public = self.run_memory(*options, query)
@@ -273,8 +274,9 @@ class MemoryStoreTests(unittest.TestCase):
                     self.assertNotIn("sentinel", canonical_json(response))
         self.assertEqual(self.run_memory(*options[:4], "0" * 64, "--text", "Agurto prices")[0], 2)
         self.db.withdraw(MINDSET_INDEX_SOURCE, effective_at=LATE)
-        result = self.run_memory(*options, "Agurto prices")[1]
-        self.assertEqual(result["reason"], "canonical_index_differs")
+        for query in ("Agurto prices", "What projects are in Library’s portfolio?"):
+            result = self.run_memory(*options, query)[1]
+            self.assertEqual(result["reason"], "canonical_index_differs")
 
     def test_verified_memory_query_rejects_mixed_effective_revisions_despite_a_matching_marker(self):
         first, _ = self.handbook()
