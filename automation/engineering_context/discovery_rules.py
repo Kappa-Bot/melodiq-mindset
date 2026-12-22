@@ -98,6 +98,29 @@ def owner_record_lookup(query: str) -> bool:
     })
 
 
+# Only remove a complete verification request. A broader exclusion could
+# consume SQL CHECK, version-control verbs or later actions.
+_NEGATED_CHECK = re.compile(
+    r"^\s*(?:(?:please|por favor)\s*,?\s+)?"
+    r"(?:(?:do not|don['’]t|never)\s+check|no\s+compruebe[ns]?)"
+    r"(?:,\s*(?:please|por favor),)?\s+(?:(?:the|la|el|las|los)\s+)?"
+    r"(?:migrations?|migraci[oó]n|migraciones|(?:database )?schema|esquema(?: de (?:la )?base de datos)?"
+    r"|(?:columns|column headers) in (?:a |the )?report|columnas del informe"
+    r"|permissions?|permisos?(?: de clientes)?|cross[- ]tenant access|tenant isolation"
+    r"|data (?:isolation|separation) (?:across|between) (?:clinics|customers)"
+    r"|(?:aislamiento|separaci[oó]n) de datos entre (?:cl[ií]nicas|clientes))"
+    r"(?:[.!?]?\s*$|[,.]\s+(?=(?:check|comprueba|review|revisa|verify|verifica)\s+)"
+    rf"|\.\s+(?={CLAUSE_ACTION}\b))",
+    re.I,
+)
+# Retain evidence around releases, coordinated lists and references that
+# may depend on the object of a preceding check.
+_PRESERVE_CHECK = re.compile(
+    r"\b(?:deploy\w*|despl(?:ieg|eg)\w*|release\w*|publica la versi[oó]n"
+    r"|and|or|nor|y|o|ni|it|its|them|their|those|these|that|this|su|sus|l[oa]s?\s+del?)\b", re.I,
+)
+
+
 def positive_text(text: str) -> str:
     """Separate affirmative clauses before dropping prohibited actions.
 
@@ -126,7 +149,11 @@ def positive_text(text: str) -> str:
         r"(?:fix|corrig\w*|correct|review|revis\w*|audit\w*|inspect|"
         r"redesign\w*|rediseñ\w*|redisen\w*|deploy\w*|despl\w*)"
     )
+    preserve_check = _PRESERVE_CHECK.search(text)
     for clause in primary:
+        check = _NEGATED_CHECK.match(clause)
+        if check and not preserve_check:
+            clause = clause[check.end():]
         if re.match(r"\s*(?:do not|don['’]t|never|no|without|sin)\b", clause, re.I):
             separated.extend(re.split(rf",(?=\s*{affirmative_after_negation}\b)", clause, maxsplit=1, flags=re.I))
         else:

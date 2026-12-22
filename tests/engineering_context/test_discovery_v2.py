@@ -481,6 +481,88 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 self.assertNotIn("migration", d.operations)
                 self.assertNotIn("modify", d.intent)
 
+    def test_negated_check_requests_do_not_supply_positive_evidence(self):
+        from automation.engineering_context.discovery import build_discovery, search
+        from automation.engineering_context.discovery_rules import positive_text
+
+        index = build_discovery(ROOT)
+        for task in (
+            "Do not check the migration", "Don't check the columns in a report",
+            "Don’t check the database schema", "Never check the migration",
+            "No compruebes la migración", "Por favor, no compruebes las columnas del informe",
+            "Do not check, please, data separation across clinics",
+            "No compruebes, por favor, el aislamiento de datos entre clínicas",
+            "Please, do not check tenant isolation", "No comprueben los permisos de clientes",
+            "Do not check cross-tenant access",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(positive_text(task), "")
+                self.assertEqual(build_repo_route(EMPTY, describe_task(task, EMPTY))["verification"], [])
+                self.assertFalse(any("matched_rule" in hit for hit in search(index, task)))
+
+        auth = ["authorization-negative", "cross-tenant-negative"]
+        migration = ["migration-validation"]
+        for task, expected in (
+            ("Do not check the migration; verify cross-tenant access", auth),
+            ("No compruebes la migración; revisa el aislamiento de datos entre clínicas", auth),
+            ("Do not check the migration, check cross-tenant access", auth),
+            ("No compruebes la migración. Comprueba el aislamiento de datos entre clínicas", auth),
+            ("Review the migration; do not check cross-tenant access", migration),
+            ("Do not check permissions, check the migration", migration),
+            ("No compruebes los permisos, comprueba la migración", migration),
+            ("Do not check permissions. Add a status column", migration),
+            ("Do not check the column headers in a report; verify cross-tenant access", auth),
+            ("Comprueba que una clínica no pueda leer los expedientes de otra", auth),
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(build_repo_route(EMPTY, describe_task(task, EMPTY))["verification"], expected)
+
+        mixed = "Review the column order in a report; do not check, please, data separation across clinics"
+        self.assertEqual(search(index, mixed, limit=1)[0]["id"], "std-ui-ux-quality-baseline")
+
+    def test_negated_check_requests_keep_independent_evidence(self):
+        from automation.engineering_context.discovery_rules import positive_text
+
+        for task in (
+            "No CHECK constraint on the database schema", "Add a CHECK constraint to the schema",
+            "Do not check in a migration", "Do not check out the migration branch",
+            "Do not check-in the migration", "Sin comprobante de la migración",
+            "Do not check permissions before deploying to production",
+            "No compruebes los permisos antes de aplicar la migración",
+            "Do not check tenant isolation before adding a column",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(positive_text(task), task)
+
+        for task, paths, required in (
+            ("Do not check the migration", ("db/migrations/001.sql",), "migration-validation"),
+            ("No compruebes los permisos", ("src/authz.ts",), "authorization-negative"),
+            ("Do not check permissions, deploy to production", (), "authorization-negative"),
+            ("Do not check permissions; deploy to production", (), "authorization-negative"),
+            ("No compruebes los permisos; despliega a producción", (), "authorization-negative"),
+            ("Release the API; do not check tenant isolation", (), "cross-tenant-negative"),
+            ("Do not check the migration; publica la versión", (), "migration-validation"),
+            ("Do not check permissions; check those for the CRM", (), "authorization-negative"),
+            ("No compruebes los permisos, comprueba los del CRM", (), "authorization-negative"),
+            ("Do not check the migration; review its rollback plan", (), "migration-validation"),
+            ("No compruebes la migración; revisa su reversión", (), "migration-validation"),
+            ("Do not check permissions, migrate the PostgreSQL database", (), "migration-validation"),
+            ("No compruebes los permisos, añade una columna", (), "migration-validation"),
+        ):
+            with self.subTest(task=task):
+                route = build_repo_route(EMPTY, describe_task(task, EMPTY, paths))
+                self.assertIn(required, route["verification"])
+
+        for task in (
+            "Do not check permissions, add a status column, or change the schema",
+            "No compruebes los permisos, añade una columna, ni cambies el esquema",
+            "Do not check data separation across clinics, check the columns in a report, or update UI copy",
+            "No compruebes los permisos, verifica el aislamiento de datos entre clínicas ni comprueba la migración",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(positive_text(task), task)
+                self.assertFalse(describe_task(task, EMPTY).intent)
+
     def test_spanish_and_english_migrations_have_equivalent_safeguards(self):
         for task in ("Migrar base de datos", "Añade una columna al esquema", "Migrate database", "Add a schema column"):
             with self.subTest(task=task):
