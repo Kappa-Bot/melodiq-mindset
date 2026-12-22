@@ -466,6 +466,22 @@ class _Visible:
         if value not in result["bounds"]:
             result["bounds"].append(value)
 
+    def _conflict_assertions(self, identity: str, literals: list[sqlite3.Row]) -> list[sqlite3.Row]:
+        # Sorted by value, source and ID. Keep the ordinary fact page intact.
+        page = literals[:MAX_NEIGHBORS]
+        if page and page[0]["value"] != page[-1]["value"]:
+            return page
+        if len(literals) <= MAX_NEIGHBORS:
+            return []
+        # Repeated claims may fill the page and even the lookahead row.
+        # Only in that case seek a different value in the same visible snapshot.
+        first, other = page[0], literals[-1]
+        if other["value"] == first["value"]:
+            other = self._read("""SELECT * FROM facts
+                WHERE subject=? AND relation='has_value' AND value>?
+                ORDER BY value,source,id LIMIT 1""", (identity, first["value"])).fetchone()
+        return [first, other] if other is not None else []
+
     def collect(self, initial: list, limit: int, depth: int, direction: str,
                 relations: tuple[str, ...], result: dict) -> dict:
         if len(initial) > limit:
@@ -508,17 +524,18 @@ class _Visible:
                     fact_ids.add(key)
         literal_subjects = sorted(seen) if not relations or "has_value" in relations else ()
         for identity in literal_subjects:
-            conflicting = list(self._read("""SELECT * FROM facts
+            literals = list(self._read("""SELECT * FROM facts
                 WHERE subject=? AND relation='has_value' ORDER BY value,source,id LIMIT ?""", (identity, MAX_NEIGHBORS + 1)))
-            for literal in conflicting[:MAX_NEIGHBORS]:
+            for literal in literals[:MAX_NEIGHBORS]:
                 key = (literal["source"], literal["id"])
                 if key not in fact_ids and append("facts", _fact(literal)):
                     fact_ids.add(key)
-            if len(conflicting) > MAX_NEIGHBORS:
+            if len(literals) > MAX_NEIGHBORS:
                 self._bounds(result, "degree_limit")
-            if len({item["value"] for item in conflicting}) > 1:
+            assertions = self._conflict_assertions(identity, literals)
+            if assertions:
                 result["status"] = "CONTRADICTORY"
-                append("conflicts", {"subject": identity, "assertions": [_fact(row) for row in conflicting[:MAX_NEIGHBORS]]})
+                append("conflicts", {"subject": identity, "assertions": [_fact(row) for row in assertions]})
         if any(fact["relation"] == "contradicts" for fact in result["facts"]):
             result["status"] = "CONTRADICTORY"
         if result["nodes"] and result["status"] != "CONTRADICTORY":
