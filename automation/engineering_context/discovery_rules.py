@@ -100,15 +100,27 @@ def owner_record_lookup(query: str) -> bool:
 
 # Only remove a complete verification request. A broader exclusion could
 # consume SQL CHECK, version-control verbs or later actions.
-_NEGATED_CHECK = re.compile(
-    r"^\s*(?:(?:please|por favor)\s*,?\s+)?"
-    r"(?:(?:do not|don['’]t|never)\s+check|no\s+compruebe[ns]?)"
-    r"(?:,\s*(?:please|por favor),)?\s+(?:(?:the|la|el|las|los)\s+)?"
+_CHECK_OBJECT = (
     r"(?:migrations?|migraci[oó]n|migraciones|(?:database )?schema|esquema(?: de (?:la )?base de datos)?"
     r"|(?:columns|column headers) in (?:a |the )?report|columnas del informe"
     r"|permissions?|permisos?(?: de clientes)?|cross[- ]tenant access|tenant isolation"
     r"|data (?:isolation|separation) (?:across|between) (?:clinics|customers)"
     r"|(?:aislamiento|separaci[oó]n) de datos entre (?:cl[ií]nicas|clientes))"
+)
+_DATABASE_NAME = r"(?:postgres(?:ql)?|mysql|sqlite)"
+_CHECK_REVIEW = re.compile(
+    r"\s*(?:(?:please|por favor)\s*,?\s+)?"
+    r"(?:review|check|verify|audit|inspect|revisar?|comprueba|verifica|audita|inspecciona)\s+"
+    r"(?:(?:the|a|la|el|las|los|una|un|esta|este)\s+)?"
+    rf"(?:{_CHECK_OBJECT}|(?:(?:database|data|schema|sql|{_DATABASE_NAME}) )?migrations?(?: diff)?"
+    rf"|(?:sql|{_DATABASE_NAME}) schema|migraci(?:[oó]n|ones) (?:sql|de (?:datos|(?:la )?base de datos|{_DATABASE_NAME}))"
+    rf"|esquema (?:sql|de {_DATABASE_NAME})|column order in (?:a |the )?report"
+    r"|(?:orden|encabezados) de las columnas del informe)\s*(?=,)", re.I,
+)
+_NEGATED_CHECK = re.compile(
+    r"^\s*(?:(?:please|por favor)\s*,?\s+)?"
+    r"(?:(?:do not|don['’]t|never)\s+check|no\s+compruebe[ns]?)"
+    rf"(?:,\s*(?:please|por favor),)?\s+(?:(?:the|la|el|las|los)\s+)?{_CHECK_OBJECT}"
     r"(?:[.!?]?\s*$|[,.]\s+(?=(?:check|comprueba|review|revisa|verify|verifica)\s+)"
     rf"|\.\s+(?={CLAUSE_ACTION}\b))",
     re.I,
@@ -127,6 +139,13 @@ def positive_text(text: str) -> str:
     This is conservative lexical scope, not a natural-language authorization
     solver. Contradictions/implicit scope still need agent judgement.
     """
+    # Match the original request before any other prohibition can disappear.
+    # A general comma split can turn a list or a quoted action into an instruction.
+    preserve_check = _PRESERVE_CHECK.search(text)
+    if not preserve_check and "," in text and "\n" not in text:
+        review = _CHECK_REVIEW.match(text)
+        if review and _NEGATED_CHECK.fullmatch(text[review.end() + 1:]):
+            text = review.group()
     primary = re.split(r"[;\n]|\b(?:but|pero|then|luego)\b", text, flags=re.I)
     # A repeated explicit material verb starts a new affirmative instruction:
     # "Do not apply X and apply Y" differs from "do not deploy and migrate".
@@ -149,7 +168,6 @@ def positive_text(text: str) -> str:
         r"(?:fix|corrig\w*|correct|review|revis\w*|audit\w*|inspect|"
         r"redesign\w*|rediseñ\w*|redisen\w*|deploy\w*|despl\w*)"
     )
-    preserve_check = _PRESERVE_CHECK.search(text)
     for clause in primary:
         check = _NEGATED_CHECK.match(clause)
         if check and not preserve_check:
