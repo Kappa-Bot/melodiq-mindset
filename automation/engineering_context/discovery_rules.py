@@ -76,7 +76,8 @@ _GENERIC_SUBJECTS = {
     "product", "products", "producto", "productos", "project", "projects", "proyecto", "proyectos",
     "clientes", "inversion", "investment", "marketing",
 }
-_RECORD = r"(?:prices?|price list|pricing|portfolio(?: authority)?)"
+_PRICE_TERM = r"(?:prices?|price list|pricing)"
+_RECORD = rf"(?:{_PRICE_TERM}|portfolio(?: authority)?)"
 _PORTFOLIO = rf"(?:the )?{_SUBJECT}(?:['’]s)? portfolio"
 _ES_RECORD = (
     r"(?:(?:el|los|la|las) )?"
@@ -110,6 +111,10 @@ _NAMED_QUESTION = re.compile(
     rf"|(?:what|which) (?:projects|products) (?:belong to|are in) (?:the )?{_SUBJECT}['’]s portfolio"
 )
 _SHORT_RECORD = re.compile(rf"{_SUBJECT} (?:current |approved )?{_RECORD}")
+_GENERIC_PRICING = re.compile(
+    r"(?:subscription|tiered|fixed|variable|recurring|hourly|daily|weekly|monthly|quarterly|annual|yearly)"
+    rf" (?:current |approved )?{_PRICE_TERM}"
+)
 
 
 def owner_record_lookup(query: str) -> bool:
@@ -130,6 +135,9 @@ def owner_record_lookup(query: str) -> bool:
     # and "case-study portfolio" are ambiguous searches, not identified records.
     label = re.sub(r"^what (?:is|are) (?:the )?", "", compact, flags=re.I)
     short = _SHORT_RECORD.fullmatch(phrase if label == compact else normalize(label))
+    # A model or billing period can be capitalized like a product in a heading.
+    if short and _GENERIC_PRICING.fullmatch(short[0]):
+        return False
     return bool(short and label.split()[0].istitle() and short[1] not in _GENERIC_SUBJECTS and short[1] not in {
         "review", "compare", "check", "test", "implement", "update", "audit", "fix",
         "benchmark", "research", "component", "dynamic", "model",
