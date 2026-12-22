@@ -319,6 +319,46 @@ class DiscoveryRoutingTests(unittest.TestCase):
         self.assertEqual(lexical, {k: v for k, v in live.items() if k != "matched_topic"})
         self.assertNotEqual(search(index, query, limit=1)[0]["id"], owner)
 
+    def test_permission_review_finds_the_authorization_pattern_without_adding_isolation(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "pat-authorization-privileged-boundaries"
+        for task in (
+            "Revisa los permisos", "Revisa los permisos de acceso de una cuenta de cliente",
+            "Comprueba los permisos del rol", "Review the access permissions of a customer account",
+            "Check role permissions", "Review the user permissions in Core",
+            "Review role permissions of a customer account", "Revisa los permisos del cliente",
+            "Review permissions, do not check the migration",
+            "No compruebes la migración; revisa los permisos",
+        ):
+            with self.subTest(task=task):
+                hit = search(index, task, limit=1)[0]
+                self.assertEqual((hit["id"], hit.get("matched_topic")), (owner, "permission-review"))
+                self.assertNotIn("matched_rule", hit)
+                self.assertEqual(build_repo_route(EMPTY, describe_task(task, EMPTY))["verification"],
+                                 ["authorization-negative"])
+
+    def test_permission_review_hint_preserves_other_sources_and_history(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        previous = dict(index, topics=[t for t in index["topics"] if t["id"] != "permission-review"])
+        for task in (
+            "Request permission to deploy to Vercel", "Check permission to create a database branch",
+            "Review chmod permissions on the deployment script", "Revisa los permisos del navegador",
+            "Review permissions in docs/access-policy.md", "Review permissions.md", "Check token permissions",
+            "Revisa los permisos del cliente para tratar sus datos personales",
+            "No revises los permisos", "Do not check permissions", 'Translate "Review permissions" into Spanish',
+            "Review permissions; do not check permissions", "Review permissions; review the migration",
+            "Review permissions; check cross-tenant access to patient records",
+            "Revisa la migración, no compruebes los permisos", "Agurto pricing", "Library portfolio",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task), search(previous, task))
+        for task in ("Revisa los permisos", "Review the access permissions of a customer account"):
+            self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
+
     def test_customer_isolation_search_prefers_the_boundary_for_explicit_data_questions(self):
         from automation.engineering_context.discovery import build_discovery, search
 
