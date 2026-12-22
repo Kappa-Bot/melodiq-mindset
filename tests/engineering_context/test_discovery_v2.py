@@ -520,6 +520,53 @@ class DiscoveryRoutingTests(unittest.TestCase):
         mixed = "Review the column order in a report; do not check, please, data separation across clinics"
         self.assertEqual(search(index, mixed, limit=1)[0]["id"], "std-ui-ux-quality-baseline")
 
+    def test_trailing_check_exclusion_after_a_review_matches_a_separate_request(self):
+        from automation.engineering_context.discovery import build_discovery, search
+        from automation.engineering_context.discovery_rules import positive_text
+
+        index = build_discovery(ROOT)
+        auth = "pat-authorization-privileged-boundaries"
+        data = "std-architecture-data-integrity-baseline"
+        ui = "std-ui-ux-quality-baseline"
+        for review, exclusion, owner in (
+            ("Review the migration", "do not check cross-tenant access", data),
+            ("Revisa la migración", "no compruebes los permisos", data),
+            ("Please, review the SQL migration", "don’t check tenant isolation", data),
+            ("Please, review the PostgreSQL migration diff", "do not check permissions.", data),
+            ("Verify the PostgreSQL schema", "do not check permissions", data),
+            ("Revisa la migración de la base de datos", "no compruebes los permisos", data),
+            ("Revisa el esquema de PostgreSQL", "no compruebes los permisos", data),
+            ("Review the column order in a report", "never check the migration", ui),
+            ("Revisa los encabezados de las columnas del informe", "no compruebes la migración", ui),
+            ("Verify cross-tenant access", "do not check the migration", auth),
+            ("Revisa el aislamiento de datos entre clínicas", "no compruebes la migración", auth),
+        ):
+            task = f"{review}, {exclusion}"
+            with self.subTest(task=task):
+                self.assertEqual(positive_text(task), positive_text(f"{review}; {exclusion}"))
+                route = build_repo_route(EMPTY, describe_task(task, EMPTY))
+                expected = build_repo_route(EMPTY, describe_task(review, EMPTY))
+                self.assertEqual(route["verification"], expected["verification"])
+                self.assertEqual(search(index, task, limit=1)[0]["id"], owner)
+
+    def test_trailing_check_keeps_changed_paths_and_ambiguous_evidence(self):
+        for task, paths, required in (
+            ("Review the migration, do not check permissions", ("src/authz.ts",), "authorization-negative"),
+            ("Verify cross-tenant access, do not check the migration", ("db/migrations/001.sql",), "migration-validation"),
+            ("Review the migration, do not check permissions, add a column", (), "authorization-negative"),
+            ("Apply the migration, do not check permissions", (), "authorization-negative"),
+            ("Do not check permissions, review the migration, do not check cross-tenant access", (), "cross-tenant-negative"),
+            ("Review the migration; review the SQL schema, do not check permissions", (), "authorization-negative"),
+            ("Review the migration, do not check\n cross-tenant access", (), "cross-tenant-negative"),
+            ("Review the migration, do not check permissions before deploying", (), "authorization-negative"),
+            ("Revisa la migración, no compruebes los permisos ni cambies el esquema", (), "authorization-negative"),
+            ("Review the migration, do not check out the migration branch", (), "migration-validation"),
+        ):
+            with self.subTest(task=task):
+                self.assertIn(required, build_repo_route(EMPTY, describe_task(task, EMPTY, paths))["verification"])
+        task = "Review how to deploy, do not check permissions, deploy to production"
+        self.assertFalse(describe_task(task, EMPTY).delivery["production_effect"])
+
     def test_negated_check_requests_keep_independent_evidence(self):
         from automation.engineering_context.discovery_rules import positive_text
 
@@ -767,6 +814,7 @@ class DiscoveryRoutingTests(unittest.TestCase):
             "Review the database schema", "Comprueba la migración SQL", "Revisa el esquema de PostgreSQL",
             "Revisa la migración de la base de datos", "Review the SQL schema",
             "Review the migration; do not check cross-tenant access",
+            "Review the migration, do not check cross-tenant access",
             "No compruebes los permisos; revisa la migración",
         ):
             with self.subTest(task=task):
@@ -799,11 +847,13 @@ class DiscoveryRoutingTests(unittest.TestCase):
             "Review the migration; move WordPress to Astro", "Review the migration and check privacy",
             "Do not review the migration", "No compruebes la migración",
             "Review the migration; do not review it",
+            "Review the migration, do not check the migration",
+            "Translate 'Review the migration, do not check permissions'",
             "Revisa la migración; no la revises",
             "Review the migration; do not review the SQL migration",
             "No revises la migración de la base de datos; revisa la migración",
             "Revisa el esquema de PostgreSQL, no revises el esquema de PostgreSQL",
-            "Review the migration, do not check cross-tenant access",
+            "Review the migration, do not check cross-tenant access before deploying",
             "Translate 'Review the migration' into Spanish", "Traduce «Revisa la migración»",
             "Review the column order in a report; do not check the migration",
             "std-architecture-data-integrity-baseline", "Agurto pricing", "Library portfolio",
