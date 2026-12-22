@@ -121,6 +121,22 @@ class CognitionTests(FixtureStore):
         self.assertEqual(now["result"]["contradictions"], ["release-gate"])
         self.assertEqual(now["result"]["status"], "ABSTAINED")
 
+    def test_repeated_values_do_not_downgrade_a_contradiction_to_provisional(self):
+        from automation.engineering_context.memory_store import MAX_NEIGHBORS
+
+        copies = tuple(Fact(f"copy:{i}", "gate", "has_value", value="amber", evidence="old.md")
+                       for i in range(MAX_NEIGHBORS + 1))
+        self.register("gate", facts=copies + (Fact("new", "gate", "has_value", value="jade", evidence="new.md"),))
+        self.register("review")
+        case = {"problem": "A gate changed", "objective": "Resolve evidence",
+                "alternatives": [{"id": "keep", "label": "Keep current", "evidence": ["review"]}]}
+        self.assertEqual(self.run_case("reason", case, "review")["result"]["recommendation"], "keep")
+        outcome = self.run_case("reason", case, "gate", "review")
+        self.assertEqual(outcome["sources"][0]["status"], "CONTRADICTORY")
+        self.assertEqual(outcome["result"]["contradictions"], ["gate"])
+        self.assertEqual(outcome["result"]["status"], "ABSTAINED")
+        self.assertIsNone(outcome["result"]["recommendation"])
+
     def test_discarded_trial_retains_negative_evidence_without_widening_scope(self):
         self.register("genesis:sample", kind="inhibitory", note="Discarded because the fixture missed multi-hop requests.",
                       scope="lab.alpha")

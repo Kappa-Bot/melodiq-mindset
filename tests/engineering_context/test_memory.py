@@ -409,6 +409,35 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(self.db.query(subject.id, access=ALPHA, relations=("depends_on",))["facts"], [])
         self.assertEqual(self.db.query(other.id, depth=1, relations=("contradicts",))["status"], "CONTRADICTORY")
 
+    def test_repeated_values_cannot_hide_a_visible_conflict_beyond_the_degree_limit(self):
+        from automation.engineering_context.memory_store import MAX_NEIGHBORS
+
+        for count in (MAX_NEIGHBORS, MAX_NEIGHBORS + 1, 2 * MAX_NEIGHBORS):
+            with self.subTest(count=count):
+                key = f"flag:{count}"
+                repeated = tuple(Fact(f"copy:{i}", key, "has_value", value="amber", evidence="old.md")
+                                 for i in range(count))
+                change = Fact("new", key, "has_value", value="jade", evidence="new.md", valid_from=LATE)
+                self.db.sync([source(key, Node(key, "operational", "Flag"), facts=repeated),
+                              source(f"private:{count}", facts=(change,), scope="team.alpha")])
+                self.time = LATE
+                denied = self.db.query(key, access=BETA, byte_budget=65536)
+                self.assertEqual(denied["status"], "COMPLETE" if count == MAX_NEIGHBORS else "PARTIAL")
+                self.assertNotIn("jade", canonical_json(denied))
+                self.assertFalse(self.db.query(key, access=ALPHA, as_of=EARLY, byte_budget=65536)["conflicts"])
+                self.assertEqual(self.db.query(key, access=ALPHA, relations=("related",))["status"], "COMPLETE")
+                full = self.db.query(key, access=ALPHA, byte_budget=65536)
+                self.assertEqual((full["status"], full["bounds"]), ("CONTRADICTORY", ["degree_limit"]))
+                self.assertEqual(full["facts"], denied["facts"])
+                self.assertEqual(len(full["facts"]), MAX_NEIGHBORS)
+                claims = full["conflicts"][0]["assertions"]
+                self.assertEqual([(x["value"], x["provenance"]["source"]) for x in claims],
+                                 [("amber", key), ("jade", f"private:{count}")])
+                short = self.db.query(key, access=ALPHA, byte_budget=1400)
+                self.assertEqual((short["status"], short["conflicts"]), ("CONTRADICTORY", []))
+                self.assertIn("context_bytes", short["bounds"])
+                self.assertLessEqual(len(canonical_json(short).encode("utf-8")), 1400)
+
     def test_interruption_bad_edges_and_concurrent_idempotent_retries(self):
         snapshot = source("owner:one", Node("node:one", "semantic", "One"))
         with patch.object(self.db, "_insert_facts", side_effect=KeyboardInterrupt):
