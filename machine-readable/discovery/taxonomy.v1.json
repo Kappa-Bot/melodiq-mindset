@@ -16,6 +16,16 @@
       "artifacts":["pat-authorization-privileged-boundaries"]
     },
     {
+      "id":"permission-review",
+      "title":"Review application permissions for users, roles and customer accounts",
+      "single_request_except":{"text":"^(?:(?:do not|don['’]t|never) check (?:the )?migrations?|no compruebe[ns]? (?:la |las )?migracion(?:es)?)[.!?]?$"},
+      "match_query":{"any":[
+        {"text":"^(?:please,? )?(?:review|check|verify|audit|inspect) (?:the )?(?:(?:user|role|customer|account) )?(?:access )?permissions(?: (?:of|for) (?:a |the )?(?:user|role|customer account))?(?: in core)?[.!?]?$"},
+        {"text":"^(?:por favor,? )?(?:revisar?|comprueba|verifica|audita|inspecciona) (?:los )?permisos(?: de acceso)?(?: (?:de(?:l| un)? (?:usuario|rol|cliente)|de (?:los )?clientes|de (?:una |la )?cuenta de cliente))?(?: en core)?[.!?]?$"}
+      ]},
+      "artifacts":["pat-authorization-privileged-boundaries"]
+    },
+    {
       "id":"migration-review",
       "title":"Review database migrations and schemas",
       "single_request_except":{"any":[
