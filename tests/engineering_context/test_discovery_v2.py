@@ -21,6 +21,7 @@ EMPTY = {"detected": {"capabilities": {}}}
 class DiscoveryRoutingTests(unittest.TestCase):
     def test_owner_record_questions_abstain_without_hiding_engineering_search(self):
         from automation.engineering_context.discovery import build_discovery, search
+        from automation.engineering_context.discovery_rules import owner_record_lookup
 
         index = build_discovery(ROOT)
         for task in ("precio de Agurto", "¿Cuánto cobra Agurto?", "¿Cuáles son las tarifas vigentes de Agurto?",
@@ -28,17 +29,32 @@ class DiscoveryRoutingTests(unittest.TestCase):
                      "What are the prices for Agurto?", "What is the current price of Agurto?",
                      "What are the rates for Agurto?",
                      "¿Qué precios tiene Agurto?", "precio de Agurto" + " " * 250,
+                     "¿Qué precios ofrece Agurto?", "¿Qué tarifas maneja Lumen?",
+                     "¿Cuánto vale Agurto?", "¿Cuánto vale Ágora?", "How much does agurto cost?",
+                     "¿Me puedes mostrar los precios de Agurto?", "Muéstrame las tarifas de Lumen",
+                     "What does Agurto charge?", "What rates does Lumen charge?", "What are Agurto prices?",
+                     "What does PostgreSQL cost?", "What are Cloudflare prices?", "¿Qué precios ofrece agurto?",
+                     "Can you show me Agurto’s prices?", "What’s Agurto’s current pricing?",
                      "cartera de Library", "¿Qué proyectos incluye la cartera de Library?", "Library portfolio",
                      "What is the portfolio of Library?", "¿Qué incluye la cartera de Library?",
                      "Library portfolio authority", "Which projects belong to the Library portfolio?",
+                     "¿Qué hay en la cartera de Library?", "¿Qué proyectos tiene Library en cartera?",
+                     "What’s in Library’s portfolio?", "What projects are in Library's portfolio?",
+                     "What does the Library portfolio include?", "What is in the Lumen OS portfolio?",
                      "precios de la tienda", "tarifas de Lumen", "Lumen portfolio"):
             with self.subTest(task=task):
+                self.assertTrue(owner_record_lookup(task))
                 self.assertFalse(search(index, task))
         for task, expected in (
             ("SEO pricing", "ref-search-visibility-pricing-spain-2026-11"),
             ("benchmark de precios SEO", "ref-search-visibility-pricing-spain-2026-11"),
+            ("¿Me puedes mostrar los precios de posicionamiento?", "ref-search-visibility-pricing-spain-2026-11"),
+            ("Muéstrame precios de consultoría", "ref-search-visibility-pricing-spain-2026-11"),
+            ("What’s the price of advertising?", "ref-search-visibility-pricing-spain-2026-11"),
             ("Library portfolio: revisar dependencias y CI", "std-dependency-supply-chain-baseline"),
             ("precio de Agurto; revisa el aislamiento de datos entre clientes", "pat-authorization-privileged-boundaries"),
+            ("¿Qué precios ofrece Agurto? Revisa el aislamiento de datos entre clínicas",
+             "pat-authorization-privileged-boundaries"),
             ("pat-public-marketing-hero-motion", "pat-public-marketing-hero-motion"),
         ):
             with self.subTest(task=task):
@@ -48,9 +64,28 @@ class DiscoveryRoutingTests(unittest.TestCase):
                      "precios de API", "tarifas de API", "precios de SaaS", "What is the pricing for APIs?",
                      "What is the market price?", "precios de España", "exchange rates", "frame rates",
                      "dynamic pricing", "conversion rates",
+                     "precios de mercado", "precios de referencia", "precios de la competencia",
+                     "What is the price of storage?", "What does hosting charge?", "What does it cost?",
+                     "¿Qué precios ofrece hosting?", "¿Me puedes mostrar los precios de SaaS?",
+                     "What’s in design’s portfolio?", "What projects are in the design portfolio?",
+                     "What is in the product portfolio?",
+                     "What is in the Library portfolio? Check permissions", 'Translate "What does Agurto charge?"',
                      "diseño de API de tarifas de Agurto", "library selection and dependencies"):
             with self.subTest(task=task):
                 self.assertTrue(search(index, task))
+        # A generic query may have no lexical matches. It must not be sent to a product owner.
+        for task in (
+            "¿Qué hay en la cartera de proyectos?", "¿Qué hay en la cartera de productos?", "tarifas de mercado",
+            "¿Cuánto vale migrar?", "¿Cuánto vale desplegar?", "¿Cuánto vale automatizar?",
+            "Can you show me the prices for software?", "What rates does consulting charge?",
+            "¿Qué hay en la cartera de clientes?", "¿Qué hay en la cartera de inversión?",
+            "What projects are in marketing’s portfolio?", "What’s in the Investment portfolio?",
+            "What does migration cost?", "What does deployment cost?", "What does development cost?",
+            "What does the infrastructure portfolio include?", "What is in the CI portfolio?",
+            "What does API OS cost?", "What is in the SEO OS portfolio?", "What are Database prices?",
+            "Compare Cloudflare prices with alternatives", "Review PostgreSQL migration costs",
+        ):
+            self.assertFalse(owner_record_lookup(task), task)
         self.assertTrue(search(index, "precio de Agurto", historical=True))
 
     def test_owner_record_cli_keeps_discovery_and_local_controls_separate(self):
@@ -69,15 +104,17 @@ class DiscoveryRoutingTests(unittest.TestCase):
             result = invoke("search", "--root", str(ROOT), "--query", "precio de Agurto")
             self.assertEqual((result["status"], result["results"]), ("no-match-needs-discovery", []))
             self.assertEqual(result["reason"], "owner_source_required")
-            explain = invoke("explain", "--root", str(ROOT), "--repo", directory, "--task", "Library portfolio")
-            self.assertEqual((explain["reading"], explain["reason"]), ([], "owner_source_required"))
-            self.assertEqual(explain["repo_route"]["resolved"], {"repository-instructions": ["AGENTS.md"]})
-            context = invoke("context", "--handbook", str(ROOT / "machine-readable/compiled"), "--repo", directory,
-                             "--mode", "verify", "--task", "precios de Agurto", "--changed", "src/permissions.ts")
-            self.assertEqual(context["discovery"]["reason"], "owner_source_required")
-            self.assertEqual(context["discovery"]["suggested_reading"], [])
-            self.assertIn("authorization-negative", context["repo_route"]["verification"])
-            self.assertIn("security-authorization-negative-cases", context["capsule"]["required_evidence"])
+            for task in ("Library portfolio", "What’s in Library’s portfolio?"):
+                explain = invoke("explain", "--root", str(ROOT), "--repo", directory, "--task", task)
+                self.assertEqual((explain["reading"], explain["reason"]), ([], "owner_source_required"))
+                self.assertEqual(explain["repo_route"]["resolved"], {"repository-instructions": ["AGENTS.md"]})
+            for task in ("precios de Agurto", "¿Qué precios ofrece Agurto?"):
+                context = invoke("context", "--handbook", str(ROOT / "machine-readable/compiled"), "--repo", directory,
+                                 "--mode", "verify", "--task", task, "--changed", "src/permissions.ts")
+                self.assertEqual(context["discovery"]["reason"], "owner_source_required")
+                self.assertEqual(context["discovery"]["suggested_reading"], [])
+                self.assertIn("authorization-negative", context["repo_route"]["verification"])
+                self.assertIn("security-authorization-negative-cases", context["capsule"]["required_evidence"])
 
     def test_customer_isolation_routes_to_existing_negative_checks_without_granting_actions(self):
         from automation.engineering_context.discovery import build_discovery, search

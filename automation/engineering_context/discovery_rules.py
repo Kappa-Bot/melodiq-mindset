@@ -64,20 +64,52 @@ def normalize(text: str) -> str:
 
 # Whole questions about an owner's records. Keep general engineering searches,
 # mixed tasks and market benchmarks outside this narrow language feature.
-_SUBJECT = r"(?:[a-z][a-z0-9]{1,63}(?: os)?)"
+# Each full question captures just its subject. Filter that slot, not the
+# entire question ("projects in X's portfolio" can name a real product).
+_SUBJECT = r"([a-z][a-z0-9]{1,63})(?: os)?"
+_GENERIC_SUBJECTS = {
+    "api", "apis", "saas", "seo", "geo", "ci", "cd", "espana", "spain",
+    "it", "this", "that", "your", "our", "my", "their", "the", "esto", "eso",
+    "market", "mercado", "reference", "referencia", "competencia", "conversion", "exchange",
+    "hosting", "storage", "almacenamiento", "design", "diseno", "provider", "proveedor",
+    "database", "migration", "migracion", "deployment", "despliegue", "infrastructure", "infraestructura",
+    "product", "products", "producto", "productos", "project", "projects", "proyecto", "proyectos",
+    "clientes", "inversion", "investment", "marketing",
+}
 _RECORD = r"(?:prices?|price list|pricing|portfolio(?: authority)?)"
-_OWNER_QUESTION = re.compile(
-    rf"(?:(?:cual(?:es)? (?:es|son) |dime )?(?:(?:el|los|la|las) )?"
+_PORTFOLIO = rf"(?:the )?{_SUBJECT}(?:['’]s)? portfolio"
+_ES_RECORD = (
+    r"(?:(?:el|los|la|las) )?"
     rf"(?:precios?|tarifas?|cartera)(?: (?:actual(?:es)?|vigentes?|aprobad[ao]s?))? de (?:la |el )?{_SUBJECT}"
+)
+_EN_RECORD = (
+    rf"(?:the )?(?:(?:current |approved )?(?:{_RECORD}|rates) (?:of|for) {_SUBJECT}"
+    rf"|{_SUBJECT}['’]s (?:current |approved )?{_RECORD})"
+)
+_OWNER_QUESTION = re.compile(
+    rf"(?:(?:cual(?:es)? (?:es|son)|dime) )?{_ES_RECORD}"
     rf"|cuanto (?:cobra|cuesta) {_SUBJECT}"
-    rf"|que (?:precios?|tarifas?) (?:tiene|cobra) {_SUBJECT}"
+    rf"|que (?:precios?|tarifas?) (?:tiene|cobra|ofrece|maneja) {_SUBJECT}"
     rf"|que (?:(?:proyectos|productos) )?(?:incluye|tiene) la cartera de {_SUBJECT}"
     rf"|how much does {_SUBJECT} (?:charge|cost)"
-    rf"|(?:what (?:is|are) |show me )?(?:the )?(?:current |approved )?(?:{_RECORD}|rates) (?:of|for) {_SUBJECT}"
-    rf"|(?:what (?:is|are) |show me )?(?:the )?{_SUBJECT}['’]s (?:current |approved )?{_RECORD}"
-    rf"|(?:what|which) (?:projects|products) (?:belong to|are in) (?:the )?{_SUBJECT} portfolio)"
+    rf"|(?:what (?:is|are) |show me )?{_EN_RECORD}"
+    rf"|(?:what|which) (?:projects|products) (?:belong to|are in) (?:the )?{_SUBJECT} portfolio"
 )
-_SHORT_RECORD = re.compile(rf"({_SUBJECT}) (?:current |approved )?{_RECORD}")
+# Require a name cue when the request could describe a service or activity.
+_NAMED_QUESTION = re.compile(
+    rf"(?:muestrame|me puedes (?:mostrar|decir)|puedes (?:mostrarme|decirme)) {_ES_RECORD}"
+    rf"|cuanto vale {_SUBJECT}"
+    rf"|que hay en la cartera de {_SUBJECT}"
+    rf"|que (?:proyectos|productos) tiene {_SUBJECT} en cartera"
+    rf"|(?:what['’]s|can you show me) {_EN_RECORD}"
+    rf"|what (?:prices|rates) does {_SUBJECT} (?:offer|charge)"
+    rf"|what does {_SUBJECT} (?:charge|cost)"
+    rf"|what(?: is|['’]s) in {_PORTFOLIO}"
+    rf"|what does {_PORTFOLIO} include"
+    rf"|list (?:the )?(?:projects|products) in {_PORTFOLIO}"
+    rf"|(?:what|which) (?:projects|products) (?:belong to|are in) (?:the )?{_SUBJECT}['’]s portfolio"
+)
+_SHORT_RECORD = re.compile(rf"{_SUBJECT} (?:current |approved )?{_RECORD}")
 
 
 def owner_record_lookup(query: str) -> bool:
@@ -85,16 +117,22 @@ def owner_record_lookup(query: str) -> bool:
     if len(compact) > 256:
         return False
     phrase = normalize(compact)
-    if set(phrase.split()).intersection({"api", "apis", "saas", "seo", "geo", "espana", "spain"}):
-        return False
-    if _OWNER_QUESTION.fullmatch(phrase):
-        return True
+    question = _OWNER_QUESTION.fullmatch(phrase)
+    if question:
+        return question[question.lastindex] not in _GENERIC_SUBJECTS
+    named = _NAMED_QUESTION.fullmatch(phrase)
+    if named:
+        # Case folding can change character offsets. Check the original word.
+        index = phrase.count(" ", 0, named.start(named.lastindex))
+        words = compact.split()
+        return index < len(words) and words[index][0].isupper() and named[named.lastindex] not in _GENERIC_SUBJECTS
     # In a bare noun phrase require a name cue. "API pricing", "dynamic pricing"
     # and "case-study portfolio" are ambiguous searches, not identified records.
-    short = _SHORT_RECORD.fullmatch(phrase)
-    return bool(short and compact.split()[0].istitle() and short[1] not in {
+    label = re.sub(r"^what (?:is|are) (?:the )?", "", compact, flags=re.I)
+    short = _SHORT_RECORD.fullmatch(phrase if label == compact else normalize(label))
+    return bool(short and label.split()[0].istitle() and short[1] not in _GENERIC_SUBJECTS and short[1] not in {
         "review", "compare", "check", "test", "implement", "update", "audit", "fix",
-        "benchmark", "research", "design", "component", "provider", "market", "dynamic", "model",
+        "benchmark", "research", "component", "dynamic", "model",
     })
 
 
