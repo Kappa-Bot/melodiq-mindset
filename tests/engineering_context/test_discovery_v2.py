@@ -497,6 +497,7 @@ class DiscoveryRoutingTests(unittest.TestCase):
             "Alinea las columnas del informe en PDF", "Adjust spacing between grid columns",
             "Adjust column spacing and column gap in the grid", "Adjust the column gap on mobile",
             "Adjust the CSS grid column gap", "Resize the columns in the UI",
+            "Review column spacing", "Check the column gap on mobile",
             "Two-column responsive layout", "Align the columns in the PDF",
             "Adjust the column width of this HTML table", "No migres la base de datos; ajusta el espacio entre columnas",
         ):
@@ -507,6 +508,113 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 self.assertNotIn("data-loss", descriptor.risks)
                 self.assertFalse(descriptor.state["migration"])
                 self.assertNotIn("migration-validation", build_repo_route(EMPTY, descriptor)["verification"])
+
+    def test_report_columns_do_not_imply_a_schema_change(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "std-ui-ux-quality-baseline"
+        for task in (
+            "separación de datos por columnas en la tabla de clínicas",
+            "Review data separation by columns in a clinic report",
+            "Revisa la separación de datos por columnas en el informe de ventas",
+            "Review data separation by columns in a report table",
+            "¿Cómo se separan los datos por columnas en el informe?",
+            "Review how data is separated by columns in the report",
+            "Revisa los encabezados de las columnas del informe",
+            "Review the column order in the report",
+            "Check the column headers in a sales report",
+            "Check the column headers in the report table",
+            "Review the columns in the report",
+            "Separación de datos por columnas en una tabla HTML",
+            "No migres la base de datos; revisa la separación de datos por columnas en el informe",
+        ):
+            with self.subTest(task=task):
+                descriptor = describe_task(task, EMPTY)
+                route = build_repo_route(EMPTY, descriptor)
+                self.assertNotIn("schema-change", descriptor.archetypes)
+                self.assertNotIn("migration", descriptor.operations)
+                self.assertFalse({"data-loss", "compatibility"}.intersection(descriptor.risks))
+                self.assertFalse(descriptor.state["migration"])
+                self.assertFalse(descriptor.state["durable_change"])
+                self.assertNotIn("migrations", route["inspect_first"])
+                self.assertNotIn("migration-validation", route["verification"])
+                first = search(index, task, limit=1)[0]
+                self.assertEqual((first["id"], first.get("matched_topic")), (owner, "report-columns"))
+
+        for task in (
+            "Aislamiento de datos entre clínicas; separación de datos por columnas en la tabla de clínicas",
+            "Review data separation by columns in a clinic report; check cross-tenant access",
+            "Review the columns in the report; check cross-tenant access to patient records",
+            "Verify cross-tenant access in Core; review the columns in the report",
+            "Review tenant isolation in Core; check the column headers in a sales report",
+        ):
+            with self.subTest(task=task):
+                route = build_repo_route(EMPTY, describe_task(task, EMPTY))
+                self.assertEqual(route["verification"], ["authorization-negative", "cross-tenant-negative"])
+                self.assertEqual([hit["id"] for hit in search(index, task, limit=2)],
+                                 ["pat-authorization-privileged-boundaries", owner])
+
+        for task in (
+            "Review the column order in the report; review the migration",
+            "PostgreSQL migration with concurrent index; check the column headers in a sales report",
+            "Review the column order in the report; update the database schema",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, limit=1)[0]["id"], "std-architecture-data-integrity-baseline")
+
+    def test_report_column_suggestions_are_limited_to_current_presentation_questions(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        for task in (
+            "Translate 'Review the column headers in the report'",
+            "Traduce los encabezados de las columnas del informe",
+            "No revises la separación de datos por columnas en el informe",
+            "Do not review the column order in a report",
+            "Do not review, please, the column headings in the clinic report",
+            "Do not review the following, column headers in a clinic report",
+            "No revises, por favor, los encabezados de las columnas del informe; revisa la autenticación",
+            "Review data separation by columns in a database report",
+            "Review the column type in the report",
+            "Review HTTP headers in the report",
+            "Column headers in the exported CSV report",
+            "Review the column order in the export file before seeing the report",
+            "Review data separation by columns in the response payload for the report",
+            "Review the column headers in the spreadsheet report",
+            "Review data separation across clinics by columns in a clinic report",
+            "Add a status column to the reports table",
+            "Separa los datos por columnas en la tabla de clínicas",
+            "Revisa el orden de las columnas del informe y cambia su tipo a INT",
+            "Review data separation by columns in a clinic report and delete the legacy column",
+            "Report the schema change; review column order",
+            "Review isolation across clinics",
+        ):
+            with self.subTest(task=task):
+                self.assertFalse(any(hit.get("matched_topic") == "report-columns" for hit in search(index, task)))
+        history = search(index, "Review the column headers in the report", historical=True)
+        self.assertFalse(any(hit.get("matched_topic") == "report-columns" for hit in history))
+
+        # A pinned index owns the exemption. Current checkout rules cannot
+        # override a different snapshot's schema decision.
+        query = "Review the column headers in the report"
+        rule = next(row for row in index["nodes"] if row["id"] == "rule:schema-change")
+        rule["condition"] = {"text": "column"}
+        self.assertFalse(any(hit.get("matched_topic") == "report-columns" for hit in search(index, query)))
+        index["nodes"].remove(rule)
+        with self.assertRaisesRegex(ValueError, "missing discovery clause rule: schema-change"):
+            search(index, query)
+
+    def test_editorial_indexes_and_example_text_are_not_sql_operations(self):
+        for task in (
+            "Add an index to the report", "Añade un índice al informe",
+            "Actualiza el tipo de retorno a int en Python", "Alter table of contents",
+            "Document ALTER TABLE reports ALTER unit TYPE INT",
+            "Show how to create a unique index on orders (id)",
+            "Review the columns in the report; do not add a unique index on orders (id)",
+        ):
+            with self.subTest(task=task):
+                self.assertFalse(describe_task(task, EMPTY).state["migration"])
 
     def test_visual_column_exceptions_preserve_durable_changes(self):
         for task, paths in (
@@ -531,6 +639,28 @@ class DiscoveryRoutingTests(unittest.TestCase):
             ("Spacing between columns; review the migration", ()),
             ("Ajusta el espacio entre columnas", ("db/migrations/001.sql",)),
             ("Adjust column spacing", ("prisma/schema.prisma",)),
+            ("Review data separation by columns", ()),
+            ("Separación de datos por columnas en la base de datos", ()),
+            ("Separa los datos por columnas en la tabla de clínicas", ()),
+            ("Review data separation by columns in a PostgreSQL report", ()),
+            ("Review the column type in the report", ()),
+            ("Add a status column to the reports table", ()),
+            ("Review the columns in the report and drop the legacy column", ()),
+            ("Review the columns in the report and add an index on orders (id)", ()),
+            ("Review data separation by columns in a report; ALTER TABLE reports ALTER unit TYPE INT", ()),
+            ("ALTER TABLE public.reports ALTER unit SET DATA TYPE numeric(10,2)", ()),
+            ('CREATE UNIQUE INDEX orders_key ON public."orders" (id, unit)', ()),
+            ("Review the columns in the report; CREATE INDEX CONCURRENTLY idx_orders ON orders (id)", ()),
+            ("Review the columns in the report; CREATE INDEX idx_orders ON orders (id DESC)", ()),
+            ("Review the columns in the report; CREATE UNIQUE INDEX idx_orders ON orders (id) WHERE active", ()),
+            ("Review the columns in the report; ALTER TABLE IF EXISTS reports ALTER unit TYPE INT", ()),
+            ("Review the columns in the report; ALTER TABLE ONLY reports DROP unit", ()),
+            ("Review the columns in the report; ALTER TABLE reports RENAME unit TO quantity", ()),
+            ("Revisa las columnas del informe y actualiza el tipo de la columna unit a INT", ()),
+            ("Revisa el orden de las columnas del informe y cambia su tipo a BIGINT", ()),
+            ("Review data separation by columns in a clinic report; review the migration", ()),
+            ("Revisa los encabezados de las columnas del informe", ("db/migrations/001.sql",)),
+            ("Review the column order in the report", ("prisma/schema.prisma",)),
         ):
             with self.subTest(task=task, paths=paths):
                 descriptor = describe_task(task, EMPTY, paths)
@@ -2167,6 +2297,9 @@ class KnowledgeDiscoveryTests(unittest.TestCase):
                 ([{**first, "match_query": {"all": [{"path": "docs/"}]}}],
                  "topics[0].match_query: query condition cannot inspect paths"),
                 ([{**first, "exclude_query": {"text": "review"}}], "topics[0].exclude_query requires match_query"),
+                ([{**first, "unless_clause": "schema-change"}], "topics[0].unless_clause requires match_query"),
+                ([{**first, "match_query": {"text": "review"}, "unless_clause": "migration-path"}],
+                 "topic-one.unless_clause requires a known clause-scoped rule"),
                 ([{**first, "match_query": {"text": "review"}, "exclude_query": {"any": []}}],
                  "topics[0].exclude_query: any requires nonempty conditions"),
                 ([{**first, "match_query": {"text": "review"}, "aliases": ["review"]}],

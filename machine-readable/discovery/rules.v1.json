@@ -322,11 +322,18 @@
       "id": "schema-change",
       "scope": "clause",
       "when": {"any": [
+        {"text":"^alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:only\\s+)?(?:(?:[a-z_]\\w*|\"[^\"]+\")\\.)?(?:[a-z_]\\w*|\"[^\"]+\")\\s+(?:add|alter|drop|rename|set|reset|validate|enable|disable)\\b"},
+        {"text":"^create\\s+(?:unique\\s+)?index\\s+(?:concurrently\\s+)?(?:if\\s+not\\s+exists\\s+)?(?:(?:[a-z_]\\w*|\"[^\"]+\")\\s+)?on\\s+(?:only\\s+)?(?:(?:[a-z_]\\w*|\"[^\"]+\")\\.)?(?:[a-z_]\\w*|\"[^\"]+\")\\s*(?:using\\s+\\w+\\s*)?\\("},
+        {"text":"^(?:add|create)\\s+(?:an?\\s+)?(?:unique\\s+)?index\\s+on\\s+(?:(?:[a-z_]\\w*|\"[^\"]+\")\\.)?(?:[a-z_]\\w*|\"[^\"]+\")\\s*\\(\\s*(?:[a-z_]\\w*|\"[^\"]+\")(?:\\s*,\\s*(?:[a-z_]\\w*|\"[^\"]+\"))*\\s*\\)[.!?]?$"},
         {"text":"\\b(?:migrat(?:e|es|ion|ions|ing)|migra(?:r|cion|ciones|mos)?|migres|archived_at)\\b"},
         {"all": [
           {"text":"\\bcolumn(?:a|as|s)?\\b"},
           {"none": [
-            {"text":"^(?:(?:adjust|increase|reduce|fix|change)\\s+(?:the\\s+)?)?(?:(?:css\\s+)?grid\\s+)?column[- ](?:spacing|gap|gutter)(?:\\s+and\\s+(?:the\\s+)?column[- ](?:spacing|gap|gutter))?(?:\\s+(?:in|on|for)\\s+(?:the\\s+)?(?:grid|ui|layout|screen|mobile|desktop|tablet))?[.?!]?$"},
+            {"text":"^¿?(?:(?:revisar?|comprueba|verifica) )?(?:(?:la )?separacion de (?:los )?datos|como se separan (?:los )?datos) por columnas en (?:el |la |una? )?(?:informe(?: de (?:ventas|clinicas|clientes))?|tabla (?:html|del informe|de (?:clinicas|ventas|clientes)))[.?!]?$"},
+            {"text":"^(?:(?:review|check|inspect) )?(?:(?:the )?(?:data separation|separation of data)|how (?:data is|is data) separated) by columns in (?:the |an? )?(?:(?:(?:sales|clinic|customer) )?report(?: table)?|html table)[.?!]?$"},
+            {"text":"^(?:revisar?|comprueba|verifica) (?:(?:el orden|los encabezados|los titulos) de )?las columnas (?:del informe|de la tabla del informe|de la tabla html)(?: de (?:ventas|clinicas|clientes))?[.?!]?$"},
+            {"text":"^(?:review|check|inspect) (?:the )?(?:columns|column (?:order|headers|headings)) (?:in|of) (?:the |an? )?(?:(?:(?:sales|clinic|customer) )?report(?: table)?|html table)[.?!]?$"},
+            {"text":"^(?:(?:adjust|increase|reduce|fix|change|review|check)\\s+(?:the\\s+)?)?(?:(?:css\\s+)?grid\\s+)?column[- ](?:spacing|gap|gutter)(?:\\s+and\\s+(?:the\\s+)?column[- ](?:spacing|gap|gutter))?(?:\\s+(?:in|on|for)\\s+(?:the\\s+)?(?:grid|ui|layout|screen|mobile|desktop|tablet))?[.?!]?$"},
             {"text":"^(?:(?:adjust|increase|reduce|fix|change|review|check)\\s+(?:the\\s+)?)?(?:spacing|gap|space|gutter)\\s+between\\s+(?:the\\s+)?(?:grid\\s+)?columns(?:\\s+(?:in|on|for)\\s+(?:the\\s+)?(?:grid|ui|layout|screen|mobile|desktop|tablet|(?:html\\s+)?table))?[.?!]?$"},
             {"text":"^(?:(?:ajustar?|aumentar?|reduc(?:e|ir)|corregir|corrige|cambiar?|revisar?)\\s+(?:(?:la|el)\\s+)?)?(?:separacion|espacio|espaciado|hueco|distancia)(?:\\s+visual)?\\s+entre\\s+(?:las\\s+)?columnas(?:\\s+(?:de|en|para)\\s+(?:la\\s+)?(?:cuadricula|tabla(?:\\s+html)?|pantalla|interfaz|movil|escritorio|tableta))?[.?!]?$"},
             {"text":"^(?:(?:two|three|four|\\d+)[- ]column\\s+(?:responsive\\s+)?layout|diseno\\s+de\\s+(?:dos|tres|cuatro|\\d+)\\s+columnas)(?:\\s+(?:en|on)\\s+(?:movil|escritorio|tableta|mobile|desktop|tablet))?[.?!]?$"},
@@ -418,6 +425,7 @@
       "scope": "clause",
       "when": {"all": [
         {"any": [
+          {"text":"^(?:(?:check|review|verify|audit) )?(?:the )?(?:cross[- ]tenant access(?: to (?:patient |customer )?(?:records|data))?|tenant isolation)(?: in core)?[?!.]?$"},
           {"text":"\\b(?:aislamiento|separacion) de (?:los )?datos entre (?:las |los )?(?:clientes|cuentas de clientes)\\b"},
           {"text":"\\b(?:aislamiento|separacion) de (?:los )?(?:datos|expedientes|historiales|registros) (?:por clinica\\b|entre (?:las )?clinicas\\b|de (?:las )?clinicas dentales[?!.]?$)"},
           {"text":"\\b(?:aislamiento (?:de|entre) (?:los )?inquilinos|(?:aislamiento|separacion) de datos por inquilino) (?:de|en) core\\b"},
