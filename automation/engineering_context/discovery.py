@@ -501,13 +501,13 @@ def _taxonomy_topics(taxonomy: dict) -> list[dict]:
             value = topic.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{location}.{field} must be a nonblank string")
-        for field in ("exclude_query", "unless_clause"):
+        for field in ("exclude_query", "unless_clause", "single_request_except"):
             if field in topic and "match_query" not in topic:
                 raise ValueError(f"{location}.{field} requires match_query")
         if "match_query" in topic:
             if any(k in topic for k in ("aliases", "match_clause", "match_all", "match_exact", "ambiguous_terms")):
                 raise ValueError(f"{location}.match_query cannot be combined with lexical shortcuts")
-            for key in ("match_query", "exclude_query"):
+            for key in ("match_query", "exclude_query", "single_request_except"):
                 if key in topic:
                     try:
                         validate_query_condition(topic[key])
@@ -671,12 +671,29 @@ def build_discovery(
     return result
 
 
+_QUOTED_QUERY = re.compile(r'"[^"\n]+"|“[^“”\n]+”|«[^«»\n]+»|‘[^‘’\n]+’|`[^`\n]+`|(?<!\w)\'[^\'\n]+\'(?!\w)')
+
+
+def _matches_single_request(topic: dict, query: str) -> bool:
+    """Keep qualifiers and contradictions. Only explicitly allowed prohibitions can be set aside."""
+    text = normalize(query).strip()
+    if _QUOTED_QUERY.fullmatch(text):
+        text = text[1:-1]
+    request = None
+    for part in re.split(r"[;\n]|,(?=\s*(?:do not|don['’]t|never|no)\b)", text):
+        if not part.strip() or (matches_clause(topic["single_request_except"], part) and not positive_text(part)):
+            continue
+        if request is not None:
+            return False
+        request = part
+    return request is not None and matches_clause(topic["match_query"], request)
+
+
 def _reading_clauses(query: str) -> str:
     """Keep quoted copy and separate actions out of reading-only suggestions."""
     text = normalize(query).strip()
-    quoted = re.compile(r'"[^"\n]+"|“[^“”\n]+”|«[^«»\n]+»|‘[^‘’\n]+’|`[^`\n]+`|(?<!\w)\'[^\'\n]+\'(?!\w)')
     # An entire pasted query can be quoted. Embedded examples are not instructions.
-    text = text[1:-1] if quoted.fullmatch(text) else quoted.sub(";", text)
+    text = text[1:-1] if _QUOTED_QUERY.fullmatch(text) else _QUOTED_QUERY.sub(";", text)
     return re.sub(
         r"[.!?,]+|\b(?:and|y)\s+(?=(?:animate|animar?|move|mueve|rotate|rota|transition)\b)"
         r"|\b(?=(?:sin|without)\s+)",
@@ -717,6 +734,8 @@ def _topic_matches(index: dict, query: str, tokens: set[str], historical: bool):
                 if translation:
                     exclusions = translation[1]
             if matches_clause(topic["match_query"], reading):
+                if "single_request_except" in topic and (";" in positive or not _matches_single_request(topic, query)):
+                    continue
                 # Use the same affirmative clauses for the hint and its guard.
                 # Reading punctuation can otherwise detach a negated object.
                 if "unless_clause" in topic and (

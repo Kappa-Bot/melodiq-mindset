@@ -754,6 +754,69 @@ class DiscoveryRoutingTests(unittest.TestCase):
                     self.assertTrue(any(e.get("rule_id") == "migration-path" and e["source"] == "change-structure"
                                         for e in descriptor.evidence))
 
+    def test_migration_review_finds_the_standard_for_a_single_affirmative_request(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        owner = "std-architecture-data-integrity-baseline"
+        for task in (
+            "Review the migration", "Revisa la migración", "Por favor, revisa la migración.",
+            '"Review the migration"', "«Revisa la migración»",
+            "Review the PostgreSQL migration diff", "Review migration diff, do not execute it",
+            "Review the migration; do not execute the migration", "Revisa la migración; no la ejecutes",
+            "Review the database schema", "Comprueba la migración SQL", "Revisa el esquema de PostgreSQL",
+            "Revisa la migración de la base de datos", "Review the SQL schema",
+            "Review the migration; do not check cross-tenant access",
+            "No compruebes los permisos; revisa la migración",
+        ):
+            with self.subTest(task=task):
+                first = search(index, task, limit=1)[0]
+                self.assertEqual((first["id"], first.get("matched_topic")), (owner, "migration-review"))
+                self.assertNotIn("matched_rule", first)
+                self.assertEqual(build_repo_route(EMPTY, describe_task(task, EMPTY))["verification"],
+                                 ["migration-validation"])
+
+        for task in (
+            "Review the migration; check cross-tenant access to patient records",
+            "Validate cross-tenant access to patient records; review the migration",
+            "Revisa la migración; revisa el aislamiento de datos entre clínicas",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, limit=1)[0]["id"], "pat-authorization-privileged-boundaries")
+                self.assertEqual(build_repo_route(EMPTY, describe_task(task, EMPTY))["verification"],
+                                 ["authorization-negative", "cross-tenant-negative", "migration-validation"])
+
+    def test_migration_review_hint_preserves_other_readings_and_lexical_history(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        previous = dict(index, topics=[t for t in index["topics"] if t["id"] != "migration-review"])
+        for task in (
+            "Review migration.md", "Review the migration guide", "Review the migration, from WordPress to Astro",
+            "Revisa la migración. Trasladamos el contenido de WordPress a Astro.",
+            "Revisa la migración sin cambios en la base de datos", "Review the API request schema",
+            "Revisa el esquema del informe", "Review the migration of IAM roles and permissions",
+            "Review the migration; move WordPress to Astro", "Review the migration and check privacy",
+            "Do not review the migration", "No compruebes la migración",
+            "Review the migration; do not review it",
+            "Revisa la migración; no la revises",
+            "Review the migration; do not review the SQL migration",
+            "No revises la migración de la base de datos; revisa la migración",
+            "Revisa el esquema de PostgreSQL, no revises el esquema de PostgreSQL",
+            "Review the migration, do not check cross-tenant access",
+            "Translate 'Review the migration' into Spanish", "Traduce «Revisa la migración»",
+            "Review the column order in a report; do not check the migration",
+            "std-architecture-data-integrity-baseline", "Agurto pricing", "Library portfolio",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task), search(previous, task))
+        for task in ("Review the migration", "Revisa la migración"):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
+                hit = search(index, task, limit=1)[0]
+                lexical = next(h for h in search(previous, task, limit=100) if h["id"] == hit["id"])
+                self.assertEqual(lexical, {k: v for k, v in hit.items() if k != "matched_topic"})
+
     def test_api_contract_schema_does_not_erase_or_invent_database_migrations(self):
         for task, changed, migration in (
             ("Verify input validation and compatible error semantics for a changed API request schema", (), False),
@@ -2380,6 +2443,10 @@ class KnowledgeDiscoveryTests(unittest.TestCase):
                  "topics[0].match_query: query condition cannot inspect paths"),
                 ([{**first, "exclude_query": {"text": "review"}}], "topics[0].exclude_query requires match_query"),
                 ([{**first, "unless_clause": "schema-change"}], "topics[0].unless_clause requires match_query"),
+                ([{**first, "single_request_except": {"text": "omit"}}],
+                 "topics[0].single_request_except requires match_query"),
+                ([{**first, "match_query": {"text": "review"}, "single_request_except": {"path": "db/"}}],
+                 "topics[0].single_request_except: query condition cannot inspect paths"),
                 ([{**first, "match_query": {"text": "review"}, "unless_clause": "migration-path"}],
                  "topic-one.unless_clause requires a known clause-scoped rule"),
                 ([{**first, "match_query": {"text": "review"}, "exclude_query": {"any": []}}],

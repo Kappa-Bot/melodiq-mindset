@@ -16,6 +16,22 @@
       "artifacts":["pat-authorization-privileged-boundaries"]
     },
     {
+      "id":"migration-review",
+      "title":"Review database migrations and schemas",
+      "single_request_except":{"any":[
+        {"text":"^(?:(?:do not|don['’]t|never) (?:execute|apply|run)|no (?:(?:la|lo) )?(?:ejecut\\w*|apli\\w*))\\b"},
+        {"all":[
+          {"text":"\\b(?:permissions?|permisos?|cross[- ]tenant access|tenant isolation|columns?|columnas?)\\b"},
+          {"none":[{"text":"\\b(?:migrations?|migracion(?:es)?|schema|esquema)\\b"}]}
+        ]}
+      ]},
+      "match_query":{"any":[
+        {"text":"^(?:please,? )?(?:review|check|verify|inspect|audit) (?:the |a |this )?(?:(?:(?:database|data|schema|sql|postgres(?:ql)?|mysql|sqlite) )?migrations?(?: diff)?|(?:database|sql|postgres(?:ql)?|mysql|sqlite) schema)[.!?]?$"},
+        {"text":"^(?:por favor,? )?(?:revisar?|comprueba|verifica|inspecciona|audita) (?:(?:la |las |una |esta )?migracion(?:es)?(?: (?:sql|de (?:datos|(?:la )?base de datos|postgres(?:ql)?|mysql|sqlite)))?|(?:el |un |este )?esquema (?:sql|de (?:la )?base de datos|de (?:postgres(?:ql)?|mysql|sqlite)))[.!?]?$"}
+      ]},
+      "artifacts":["std-architecture-data-integrity-baseline"]
+    },
+    {
       "id":"report-columns",
       "title":"Reading and comparing columns in reports",
       "unless_clause":"schema-change",
