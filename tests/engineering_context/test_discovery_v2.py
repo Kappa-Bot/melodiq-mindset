@@ -88,6 +88,18 @@ class DiscoveryRoutingTests(unittest.TestCase):
             self.assertFalse(owner_record_lookup(task), task)
         self.assertTrue(search(index, "precio de Agurto", historical=True))
 
+    def test_owner_record_distinguishes_price_modifiers_from_names(self):
+        from automation.engineering_context.discovery_rules import owner_record_lookup
+
+        for modifier in ("Subscription", "Tiered", "Fixed", "Variable", "Recurring", "Hourly",
+                         "Daily", "Weekly", "Monthly", "Quarterly", "Annual", "Yearly"):
+            for task in (f"What are {modifier} prices?", f"What is {modifier} pricing?",
+                         f"What is the {modifier} price list?", f"{modifier} pricing"):
+                self.assertFalse(owner_record_lookup(task), task)
+        for task in ("What are Agurto prices?", "What is Subscription OS pricing?", "Annual portfolio",
+                     "What is the price of Subscription?", "What is the Annual OS price list?"):
+            self.assertTrue(owner_record_lookup(task), task)
+
     def test_owner_record_cli_keeps_discovery_and_local_controls_separate(self):
         from automation.engineering_context.cli import main
 
