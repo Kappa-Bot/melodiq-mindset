@@ -460,6 +460,55 @@ class DiscoveryRoutingTests(unittest.TestCase):
         for task in ("Revisa los permisos", "Review the access permissions of a customer account"):
             self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
 
+    def test_cognition_database_waits_find_the_runtime_reference(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        for task in (
+            "How does Cognition handle a SQLite lock?", "How does Cognition handle a locked database?",
+            "Does Cognition retry after SQLITE_BUSY?", "What happens if Cognition cannot open --db?",
+            "Does Cognition change the SQLite timeout on shared readers?",
+            "Cognition retries when a Memory database is busy", "Cognition ABSTAINED time_budget",
+            "¿Qué ocurre si Cognition no puede abrir la base de datos?",
+            "¿Por qué Cognition no pudo abrir la base de datos de Memory?",
+            "¿Puede Cognition reintentar la lectura de la base de datos?",
+            "Why does Cognition return UNAVAILABLE when reading Memory?",
+            "¿Qué hace Cognition si otra escritura bloquea la base?",
+            "¿Cuánto espera Cognition por el bloqueo de la base de datos?",
+            "¿Por qué Cognition devuelve UNAVAILABLE al leer la base de Memory?",
+            "¿Cómo afecta un bloqueo al presupuesto de Cognition?",
+            "¿Se restaura el tiempo de espera del bloqueo al terminar Cognition?",
+            "Cognition y los reintentos de SQLite", "Cognition SQLite timeout; do not change the database",
+        ):
+            with self.subTest(task=task):
+                hit = search(index, task, limit=1)[0]
+                self.assertEqual((hit["id"], hit.get("matched_topic")),
+                                 ("ref-melodiq-cognition", "cognition-database-waits"))
+                self.assertNotIn("matched_rule", hit)
+
+    def test_cognition_database_hint_preserves_other_tasks_and_history(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        previous = dict(index, topics=[t for t in index["topics"] if t["id"] != "cognition-database-waits"])
+        for task in (
+            "SQLite busy_timeout", "¿Por qué no puedo abrir la base de Memory?", "Cognition Core UNAVAILABLE",
+            "Cognition network timeout", "Cognition token budget", "Cognition y el bloqueo de la cuenta",
+            "Cognition SQLite transaction integrity", "Cognition alternatives; SQLite is busy",
+            "Do not check Cognition SQLite locks", "No revises el bloqueo de SQLite en Cognition",
+            "Translate Cognition SQLite timeout", "Traduce el texto «Cognition SQLITE_BUSY»",
+            "How does SQLite set busy_timeout without Cognition?", "Review permissions; Cognition SQLite timeout",
+            "Cognition SQLite timeout; review the migration", "Cognition SQLite locks without changing permissions",
+            "Cognition SQLite timeout and cross-tenant access to patient records",
+            "Security review for Cognition's database lock protocol", "Cognition simulation time budget",
+            "Audita la seguridad del bloqueo de SQLite en Cognition", "Cognition SQLite lock, discuss pricing",
+            "When SQLite is locked, does Cognition retry?", "Cognition SQLite timeout. Review pricing.",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task), search(previous, task))
+        for task in ("Cognition SQLite timeout", "¿Cuánto espera Cognition por el bloqueo de la base de datos?"):
+            self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
+
     def test_customer_isolation_search_prefers_the_boundary_for_explicit_data_questions(self):
         from automation.engineering_context.discovery import build_discovery, search
 
