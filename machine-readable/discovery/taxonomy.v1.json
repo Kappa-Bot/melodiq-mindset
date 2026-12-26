@@ -105,6 +105,32 @@
     {"id":"release","title":"Verification, CI and release evidence","aliases":["pruebas tests verificacion despliegue produccion ci release evidencias gates workflows"],"artifacts":["pol-verification-definition-of-done","std-testing-release-quality-baseline","pb-quality-release-review"]},
     {"id":"governance","title":"Governance, authority and knowledge promotion","aliases":["gobernanza autoridad aprendizaje conocimiento fuentes reglas"],"artifacts":["gov-handbook-governance","gov-source-authority","gov-knowledge-promotion","gov-document-lifecycle"]},
     {"id":"melodiq-memory","title":"Temporal and federated organizational memory","aliases":["memoria bitemporal grafo procedencia impacto historial vigencia contradicciones retirada revocacion","temporal memory evidence graph impact provenance history validity conflicts retirement revocation"],"artifacts":["ref-melodiq-memory"]},
+    {
+      "id":"cognition-database-waits",
+      "title":"Cognition database locks and evaluation deadlines",
+      "single_request_except":{"text":"^(?:do not (?:change|modify) (?:the )?database|no (?:cambies|modifiques) la base de datos)[.!?]?$"},
+      "match_query":{"all":[
+        {"text":"\\bcognition\\b"},
+        {"any":[
+          {"text":"\\b(?:sqlite_busy|sqlite_locked|busy_timeout|time_budget|time budget|presupuesto de tiempo)\\b"},
+          {"all":[
+            {"text":"(?:\\b(?:sqlite|database|base de (?:datos|memory)|(?:la|una) base|read(?:ing)? (?:from )?memory|leer (?:de )?memory)\\b|--db\\b)"},
+            {"text":"\\b(?:locks?|locked|busy|time[ -]?outs?|waits?|retr(?:y|ies)|cannot open|unavailable|bloque(?:os?|a|ad[ao]s?)|ocupad[ao]|espera|reintent(?:os?|ar?)|no (?:pued[eo]|pudo|logra) abrir)\\b"}
+          ]},
+          {"all":[
+            {"text":"\\b(?:bloqueo|lock)\\b"},
+            {"text":"\\b(?:presupuesto|budget|tiempo de espera|timeout)\\b"}
+          ]}
+        ]},
+        {"none":[
+          {"text":",|[.!?]\\s*\\S|\\b(?:and|y)\\s+(?:review|check|audit|explain|discuss|revisa|comprueba|audita|explica)\\b"},
+          {"text":"\\b(?:don['’]t|not|never|no (?!(?:pued[eo]|pudo|logra) abrir)|skip|without|sin|ignore|ignora|except|excluding|tradu\\w*|translat\\w*|rephrase|how (?:do i|to) say|como se dice)\\b"},
+          {"text":"\\b(?:security|seguridad|permissions?|permisos?|migrations?|migracion\\w*|tenant|clinics?|clinicas?|simulacion|simulation)\\b"},
+          {"text":"\\b(?:postgres(?:ql)?|mysql|supabase|core|api|network|red|cuenta|account)\\b"}
+        ]}
+      ]},
+      "artifacts":["ref-melodiq-cognition"]
+    },
     {"id":"melodiq-cognition","title":"Reasoning, Executive, Guardian, Learning and Runtime","aliases":["razonar alternativas simular escenario priorizar iniciativas guardian consolidar aprendizaje runtime autonomia","reason alternatives simulate scenario executive prioritize initiatives guardian risk learning runtime autonomy"],"artifacts":["ref-melodiq-cognition"]}
   ],
   "edges":[
