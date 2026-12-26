@@ -29,6 +29,19 @@ sources:
     volatility: low
     reuse: synthesize-and-link
 
+  - id: src-sqlite-busy-timeout
+    title: "SQLite busy timeout and lock retries"
+    tier: A
+    kind: official-platform-guidance
+    url: https://www.sqlite.org/c3ref/busy_timeout.html
+    canonical_language: en
+    applies_to: [local-data, knowledge-management, agent-tooling]
+    status: active
+    last_verified: 2026-12-26
+    review_due: 2027-06-01
+    volatility: low
+    reuse: synthesize-and-link
+
   - id: src-modern-web-guidance
     title: "GoogleChrome Modern Web Guidance - distribution and browser guides 1.0.1"
     tier: A

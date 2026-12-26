@@ -65,9 +65,14 @@ def evaluate(request: Request, store=None, *, access: Access = Access(), receipt
     evidence = {}
     operation = request.operation
     read_receipt = receipt_reader if operation in RECEIPT_OPERATIONS else None
-    if store is not None:
-        store.db.set_progress_handler(deadline.expired, 2000)
+    lock_wait_ms = 0
     try:
+        if store is not None:
+            store.db.set_progress_handler(deadline.expired, 2000)
+            # SQLite does not call the progress handler while sleeping on a lock.
+            lock_wait_ms = store.db.execute("PRAGMA busy_timeout").fetchone()[0]
+            if lock_wait_ms:
+                store.db.execute("PRAGMA busy_timeout = 0")
         impact = operation == "impact"
         scope = _impact_scope(request.references) if impact else {}
         with store.read_snapshot() if impact and request.references and store is not None else nullcontext():
@@ -114,6 +119,8 @@ def evaluate(request: Request, store=None, *, access: Access = Access(), receipt
     finally:
         if store is not None:
             store.db.set_progress_handler(None, 0)
+            if lock_wait_ms:
+                store.db.execute(f"PRAGMA busy_timeout = {lock_wait_ms}")
     if deadline.expired():
         return result(request, {"status": "ABSTAINED", "reason": "time_budget"}, {})
     issues = {key: row["status"] for key, row in evidence.items() if not current(evidence, key)}
@@ -173,7 +180,7 @@ def add_cognition_command(sub, emit) -> None:
                 request = Request.decode(stream.read(INPUT_BYTES + 1))
             receipt_reader = (_receipt_reader(args.receipts, args.receipts_sha256)
                               if args.receipts and request.operation in RECEIPT_OPERATIONS else None)
-            with (MemoryStore(args.db) if args.db else nullcontext()) as store:
+            with (MemoryStore(args.db, lock_timeout_seconds=0) if args.db else nullcontext()) as store:
                 response = evaluate(request, store, access=_access(args), receipt_reader=receipt_reader)
         except (OSError, sqlite3.Error):
             emit({"status": "UNAVAILABLE", "reason": "storage_or_evidence_unavailable"}, args.pretty)
