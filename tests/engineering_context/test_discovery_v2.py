@@ -138,6 +138,21 @@ class DiscoveryRoutingTests(unittest.TestCase):
                      "data separation between customer accounts", "isolation between customers in Core",
                      "Revisa que una clínica no pueda leer los registros de otra clínica",
                      "Revisa el acceso a expedientes de otras clínicas",
+                     "¿Cómo restringir el acceso a expedientes de pacientes entre clínicas?",
+                     "Limitar el acceso a historiales entre clínicas dentales",
+                     "Revisar el acceso a expedientes entre clínicas",
+                     "¿Cómo podemos limitar el acceso a los historiales clínicos entre las clínicas?",
+                     "Verifica el acceso a registros de pacientes entre clínicas en el portal público",
+                     "Revisa el acceso a expedientes entre clínicas a través de la web pública",
+                     "How do I restrict access to patient records across clinics?",
+                     "Limit access to patient records between clinics",
+                     "Review access to patient records across clinics",
+                     "Restrict access to medical records between dental practices",
+                     "How can we limit access to patient charts across dental clinics?",
+                     "Review access to patient records across clinics, not public data",
+                     "Check access to patient data between clinics on a public website",
+                     "Verify access to patient records across clinics via the public website",
+                     "Verify access to patient records across clinics through a public website",
                      "¿Puede una clínica dental ver los datos de otra?",
                      "¿Puede una clínica dental acceder a los registros de otra clínica dental?",
                      "Impedir que una clínica lea los historiales de otra",
@@ -184,6 +199,43 @@ class DiscoveryRoutingTests(unittest.TestCase):
                 self.assertEqual(route["verification"], ["authorization-negative", "cross-tenant-negative"])
                 self.assertTrue({"authorization-boundary", "persistence-owner"}.issubset(
                     item["label"] for item in route["unresolved"]))
+
+    def test_customer_isolation_keeps_record_access_in_the_requested_clause(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        for task in ("Do not restrict access to patient records across clinics",
+                     "Review the calendar, not access to patient records between clinics",
+                     "Translate access to patient records between clinics",
+                     "Review access to patient records across clinics as a section title",
+                     "Review access to patient records across clinics, not the actual access",
+                     "Review access to patient records across clinics. This is a label, not a request",
+                     "Review access to patient records across clinics? This is a heading",
+                     "Compare access to patient records across clinics in the survey",
+                     "Review access to public price lists between dental practices",
+                     "Check access to patient records; compare prices across clinics",
+                     "No restringir el acceso a expedientes de pacientes entre clínicas",
+                     "Revisa la agenda sin evaluar el acceso a expedientes entre clínicas",
+                     "Traduce el acceso a historiales entre clínicas",
+                     "Revisa el acceso a expedientes entre clínicas como título del manual",
+                     "Revisa el acceso a expedientes entre clínicas. Es un encabezado",
+                     "Revisar el acceso a registros de precios entre clínicas",
+                     "Revisar el acceso a los historiales de una sola clínica"):
+            with self.subTest(task=task):
+                descriptor = describe_task(task, EMPTY)
+                self.assertNotIn("tenant-isolation", descriptor.risks)
+                self.assertNotIn("cross-tenant-negative", build_repo_route(EMPTY, descriptor)["verification"])
+                self.assertNotIn("customer-data-isolation", [row.get("matched_rule") for row in search(index, task)])
+
+        for task in ("Do not review the calendar; review access to patient records across clinics",
+                     "Traduce el aviso; revisa el acceso a expedientes entre clínicas",
+                     "¿Cómo restringir el acceso a expedientes de pacientes entre clínicas? Revisa la migración",
+                     "Review access to patient records across clinics; do not migrate"):
+            with self.subTest(task=task):
+                descriptor = describe_task(task, EMPTY)
+                checks = build_repo_route(EMPTY, descriptor)["verification"]
+                self.assertTrue({"authorization-negative", "cross-tenant-negative"}.issubset(checks))
+                self.assertIn("customer-data-isolation", [row.get("matched_rule") for row in search(index, task)])
 
     def test_customer_isolation_excludes_physical_spacing_and_out_of_scope_reviews(self):
         from automation.engineering_context.discovery import build_discovery, search
