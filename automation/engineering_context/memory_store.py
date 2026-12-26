@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 from pathlib import Path
 import sqlite3
@@ -70,6 +70,7 @@ class MemoryStore:
 
     def __init__(self, path: Path, *, writable: bool = False, clock=now):
         self.clock = clock
+        self._read_at: str | None = None
         self.writable = writable
         uri = path.resolve().as_uri() + ("?mode=rwc" if writable else "?mode=ro")
         self.db = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=5)
@@ -102,6 +103,16 @@ class MemoryStore:
         except BaseException:
             self.db.rollback()
             raise
+
+    @contextmanager
+    def read_snapshot(self):
+        """Bind related queries to one SQLite read transaction and retention clock."""
+        with self._transaction():
+            self._read_at = when(self.clock())
+            try:
+                yield
+            finally:
+                self._read_at = None
 
     def _schema(self, *, create: bool) -> None:
         app_id = self.db.execute("PRAGMA application_id").fetchone()[0]
@@ -316,7 +327,7 @@ class MemoryStore:
             raise ValueError("invalid memory kind")
         if len(relations) > len(RELATIONS) or set(relations) - RELATIONS:
             raise ValueError("invalid memory relation filter")
-        checked = when(self.clock())
+        checked = self._read_at or when(self.clock())
         valid_time = when(as_of) if as_of else checked
         system_time = when(known_at) if known_at else checked
         if system_time > checked:
@@ -324,7 +335,7 @@ class MemoryStore:
         result = {"schema": RESULT_SCHEMA, "status": "UNAVAILABLE", "as_of": valid_time, "known_at": system_time,
                   "nodes": [], "facts": [], "route": [], "conflicts": [], "bounds": [],
                   "bytes_budget": byte_budget}
-        with self._transaction():
+        with nullcontext() if self._read_at is not None else self._transaction():
             view = _Visible(self.db, access, checked, valid_time, system_time, historical, collections)
             if required_revision and not view.has_revision(*required_revision):
                 return result | {"reason": "canonical_index_differs"}

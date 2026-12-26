@@ -15,13 +15,13 @@ def trusted(row: dict) -> bool:
 
 
 def resolve(store, ref: EvidenceRef, access: Access, *,
-            include_excerpt: bool = False,
+            include_excerpt: bool = False, active_only: bool = False,
             receipt_reader: Callable[[dict], dict | None] | None = None) -> dict:
     missing = {"id": ref.id, "key": ref.key, "status": "UNAVAILABLE"}
     if store is None:
         return missing
     result = store.query(ref.id, access=access, exact_only=True, limit=1, as_of=ref.as_of,
-                         known_at=ref.known_at, historical=bool(ref.as_of or ref.known_at))
+                         known_at=ref.known_at, historical=not active_only and bool(ref.as_of or ref.known_at))
     if not result["nodes"]:
         return missing
     node, = result["nodes"]

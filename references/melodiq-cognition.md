@@ -3,10 +3,10 @@ id: ref-melodiq-cognition
 kind: reference
 status: active
 owner: engineering
-version: "1.0"
+version: "1.1"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management, business-operations]
 sources: []
-last_verified: 2026-12-02
+last_verified: 2026-12-26
 review_due: 2027-03-01
 ---
 
@@ -43,7 +43,13 @@ The `cognition --contract all` entry returns the versioned public operation inve
 
 An evidence reference may pin `revision`, `as_of` and `known_at`. An `alias` lets one request refer to the same ID at different times. Explicit historical reads keep their time scope. A withdrawn or unauthorized source becomes unavailable under the owner's retention and access rules. Results report unresolved sources, contradiction and coverage. Budget exhaustion returns an abstention without a decision whose proof was truncated. Store private work and operator-selected receipts in their authorized environment.
 
-`impact` takes `subject` and optionally `target`, `direction`, `depth` and `relations`. The two endpoints and the intervening edges must be visible. Use depth at most four. The request input is limited to 32 KiB and 24 source references. The default response budget is 12 KiB, configurable up to 32 KiB.
+`impact` takes an exact node ID as `subject` and optionally `target`, `direction`, `depth` and `relations`. Use the target's ID even when a source has an alias. Both endpoints and the intervening edges must be visible. Use depth at most four.
+
+Each source selected for `impact` must resolve in the same snapshot as the graph, even if it falls outside the route. A supplied `as_of` sets the effective time for all sources and edges. A supplied `known_at` limits the graph to what was recorded by that instant. Each omitted time defaults to the start of the read. Only nodes active in that snapshot participate. Use a dated `recall` to inspect a proposed or historical entry.
+
+A revision checks the selected version without searching other dates. Conflicting times or an unavailable source return `UNAVAILABLE` with an empty graph. To compare two dates, run one request per date.
+
+The request input is limited to 32 KiB and 24 source references. The default response budget is 12 KiB, configurable up to 32 KiB.
 
 ## Reasoning and Executive
 

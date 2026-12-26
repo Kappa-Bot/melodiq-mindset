@@ -3,6 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from automation.engineering_context.canonical import canonical_json
 from automation.engineering_context.cognition_cli import evaluate
@@ -10,7 +11,7 @@ from automation.engineering_context.cognition_contracts import REQUEST_SCHEMA, R
 from automation.engineering_context.cognition_runtime import (
     CORE_ACTION_TOOL, CORE_OPERATION, CORE_PLAN_OPERATION, Admission, StagedDraft, execute_staged_draft,
 )
-from automation.engineering_context.memory_contract import Access, Fact, Node, Projection, relation
+from automation.engineering_context.memory_contract import Access, Fact, Node, Projection, relation, when
 from automation.engineering_context.memory_federation import CORE_READ_TOOL, read_references
 from automation.engineering_context.memory_store import MemoryStore
 
@@ -102,6 +103,115 @@ class CognitionTests(FixtureStore):
         self.assertEqual(result["status"], "CONTRADICTORY")
         self.assertTrue(result["metacognition"]["review_required"])
         self.assertEqual(result["route"][0]["evidence"], "change.md")
+
+    def test_impact_requires_selected_revisions_even_with_aliases_or_without_a_target(self):
+        self.register("prior")
+        self.register("mid", facts=(relation("mid", "requires", "prior", "first"),))
+        self.register("new", facts=(relation("new", "requires", "mid", "second"),))
+        case = {"subject": "prior", "target": "new"}
+        pin = {"id": "new", "alias": "selected", "revision": "v1"}
+        allowed = self.run_case("impact", case, pin)["result"]
+        self.assertEqual([edge["evidence"] for edge in allowed["route"]], ["first", "second"])
+        self.register("outside")
+        for key in ("prior", "mid", "new", "outside"):
+            for payload in (case, {"subject": "prior"}):
+                with self.subTest(key=key, payload=payload):
+                    wrong = {"id": key, "revision": "missing"}
+                    outcome = self.run_case("impact", payload, pin, wrong)
+                    self.assertEqual(outcome["sources"][1]["status"], "UNAVAILABLE")
+                    result = outcome["result"]
+                    self.assertEqual(result["status"], "UNAVAILABLE")
+                    for field in ("nodes", "facts", "route", "conflicts"):
+                        self.assertEqual(result[field], [])
+
+    def test_impact_shares_effective_and_recorded_time_with_independent_edge_sources(self):
+        self.register("prior")
+        self.register("new")
+        for revision, effective, recorded in (("v1", EARLY, TODAY), ("v2", TODAY, TODAY), ("v3", TODAY, LATE)):
+            self.time = recorded
+            self.register("edges", revision=revision, effective=effective,
+                          facts=(relation("new", "requires", "prior", revision),))
+        case = {"subject": "prior", "target": "new"}
+        for first, second, valid, known, expected in (
+            ({"as_of": EARLY}, {}, EARLY, LATE, "v1"),
+            ({}, {"known_at": TODAY}, LATE, TODAY, "v2"),
+            ({"as_of": TODAY}, {"known_at": TODAY}, TODAY, TODAY, "v2"),
+            ({"as_of": TODAY}, {"as_of": "2026-03-01T01:00:00+01:00"}, TODAY, LATE, "v3"),
+        ):
+            with self.subTest(first=first, second=second):
+                outcome = self.run_case("impact", case, {"id": "prior", "alias": "origin", **first},
+                                        {"id": "new", **second})
+                result = outcome["result"]
+                self.assertEqual(result["status"], "COMPLETE")
+                for row in [result, *outcome["sources"]]:
+                    self.assertEqual((row["as_of"], row["known_at"]), (when(valid), when(known)))
+                edge, = result["route"]
+                self.assertEqual((edge["evidence"], edge["provenance"]["revision"]), (expected, expected))
+        for field in ("as_of", "known_at"):
+            result = self.run_case("impact", case, {"id": "prior", field: TODAY},
+                                   {"id": "prior", "alias": "later", field: LATE})["result"]
+            self.assertEqual((result["status"], result["route"]), ("UNAVAILABLE", []))
+
+    def test_impact_historical_expansion_preserves_scope_retention_and_purge(self):
+        self.register("prior")
+        self.register("new", scope="lab.alpha", retain_until=LATE,
+                      facts=(relation("new", "requires", "prior", "old"),))
+        self.db.withdraw("source:new", effective_at=TODAY)
+        case = {"subject": "prior"}
+        pin = {"id": "prior", "as_of": EARLY}
+
+        def visible(access):
+            return [row["id"] for row in self.run_case("impact", case, pin, access=access)["result"]["nodes"]]
+
+        self.assertEqual(visible(ALPHA), ["prior", "new"])
+        self.assertEqual(visible(BETA), ["prior"])
+        self.time = LATE
+        self.assertEqual(visible(ALPHA), ["prior"])
+        self.db.purge("source:prior")
+        self.assertEqual(visible(ALPHA), [])
+
+    def test_impact_cutoffs_keep_inactive_nodes_out_of_paths_and_selected_sources(self):
+        self.register("prior")
+        self.register("new")
+        for state in ("proposed", "historical"):
+            node = Node(state, "prospective", "Potential rule", lifecycle=state)
+            facts = (relation(state, "requires", "prior", "first"), relation("new", "requires", state, "last"))
+            self.db.sync([Projection("source:" + state, "fixture", "v1", "fixture-owner", "public",
+                                     "public", "owner", EARLY, EARLY, (node,), facts)])
+            selected = {"id": state, "as_of": EARLY}
+            self.assertEqual(self.run_case("recall", {}, selected)["sources"][0]["status"], "HISTORICAL")
+            outcome = self.run_case("impact", {"subject": "prior"}, selected)
+            self.assertEqual(outcome["sources"][0]["status"], "UNAVAILABLE")
+            self.assertEqual(outcome["result"]["nodes"], [])
+        case = {"subject": "prior", "target": "new"}
+        for field in ("as_of", "known_at"):
+            result = self.run_case("impact", case, {"id": "prior", field: TODAY})["result"]
+            self.assertEqual((result["status"], result["route"]), ("UNAVAILABLE", []))
+
+    def test_impact_pins_one_snapshot_and_clock_across_a_concurrent_correction(self):
+        self.register("prior")
+        self.register("new", facts=(relation("new", "requires", "prior", "before"),))
+        case = {"subject": "prior", "target": "new"}
+        pin = {"id": "new", "revision": "v1"}
+        self.db.db.execute("PRAGMA journal_mode=WAL")
+        path = Path(self.db.db.execute("PRAGMA database_list").fetchone()["file"])
+        with MemoryStore(path, clock=iter((TODAY, LATE)).__next__) as reader:
+            query = reader.query
+
+            def correct_after_pin(*args, **kwargs):
+                result = query(*args, **kwargs)
+                if args[0] == "new":
+                    self.register("new", revision="v2", facts=(relation("new", "requires", "prior", "after"),))
+                return result
+
+            req = request("impact", case, pin)
+            with patch.object(reader, "query", correct_after_pin):
+                outcome = evaluate(req, reader)
+            self.assertEqual(outcome["result"]["route"][0]["evidence"], "before")
+            self.assertEqual(outcome["result"]["known_at"], outcome["sources"][0]["resolved_at"])
+            self.assertFalse(reader.db.in_transaction)
+            self.assertEqual(evaluate(req, reader)["result"]["status"], "UNAVAILABLE")
+        self.assertEqual(self.run_case("impact", case)["result"]["route"][0]["evidence"], "after")
 
     def test_bounded_expansion_requires_review_when_the_conflict_detail_does_not_fit(self):
         note = "x" * 1050
