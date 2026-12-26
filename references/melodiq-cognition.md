@@ -3,9 +3,9 @@ id: ref-melodiq-cognition
 kind: reference
 status: active
 owner: engineering
-version: "1.1"
+version: "1.2"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management, business-operations]
-sources: []
+sources: [src-sqlite-busy-timeout]
 last_verified: 2026-12-26
 review_due: 2027-03-01
 ---
@@ -50,6 +50,10 @@ Each source selected for `impact` must resolve in the same snapshot as the graph
 A revision checks the selected version without searching other dates. Conflicting times or an unavailable source return `UNAVAILABLE` with an empty graph. To compare two dates, run one request per date.
 
 The request input is limited to 32 KiB and 24 source references. The default response budget is 12 KiB, configurable up to 32 KiB.
+
+Set `budget.ms` between 25 and 5000 ms. The default is 1000 ms. An expired evaluation returns `ABSTAINED` with `time_budget` and no sources. File access and scheduling can still extend elapsed time.
+
+Cognition disables [SQLite lock retries](https://www.sqlite.org/c3ref/busy_timeout.html) during evaluation and when opening `--db`. If a lock prevents a read before the deadline, the CLI returns `UNAVAILABLE` with exit code 2 and `evaluate` propagates the SQLite error. Retry after the writer finishes. A supplied Memory connection regains its previous lock timeout when evaluation ends.
 
 ## Reasoning and Executive
 

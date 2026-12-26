@@ -68,12 +68,12 @@ def _normal(value: str | None) -> str | None:
 class MemoryStore:
     """A projection for a local process. Authorization of the DB file remains with the OS."""
 
-    def __init__(self, path: Path, *, writable: bool = False, clock=now):
+    def __init__(self, path: Path, *, writable: bool = False, clock=now, lock_timeout_seconds: float = 5):
         self.clock = clock
         self._read_at: str | None = None
         self.writable = writable
         uri = path.resolve().as_uri() + ("?mode=rwc" if writable else "?mode=ro")
-        self.db = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=5)
+        self.db = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=lock_timeout_seconds)
         self.db.row_factory = sqlite3.Row
         try:
             self.db.execute("PRAGMA foreign_keys = ON")

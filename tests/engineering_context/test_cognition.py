@@ -1,6 +1,10 @@
+from contextlib import redirect_stdout
 from copy import deepcopy
 from dataclasses import replace
+import io
+import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -34,7 +38,8 @@ class FixtureStore(unittest.TestCase):
         area = TemporaryDirectory(prefix="cognition-tests-")
         self.addCleanup(area.cleanup)
         self.time = TODAY
-        self.db = MemoryStore(Path(area.name) / "memory.sqlite", writable=True, clock=lambda: self.time)
+        self.path = Path(area.name) / "memory.sqlite"
+        self.db = MemoryStore(self.path, writable=True, clock=lambda: self.time)
         self.addCleanup(self.db.__exit__)
 
     def register(self, key, *, kind="operational", title=None, note="", scope="public",
@@ -194,8 +199,7 @@ class CognitionTests(FixtureStore):
         case = {"subject": "prior", "target": "new"}
         pin = {"id": "new", "revision": "v1"}
         self.db.db.execute("PRAGMA journal_mode=WAL")
-        path = Path(self.db.db.execute("PRAGMA database_list").fetchone()["file"])
-        with MemoryStore(path, clock=iter((TODAY, LATE)).__next__) as reader:
+        with MemoryStore(self.path, clock=iter((TODAY, LATE)).__next__) as reader:
             query = reader.query
 
             def correct_after_pin(*args, **kwargs):
@@ -212,6 +216,80 @@ class CognitionTests(FixtureStore):
             self.assertFalse(reader.db.in_transaction)
             self.assertEqual(evaluate(req, reader)["result"]["status"], "UNAVAILABLE")
         self.assertEqual(self.run_case("impact", case)["result"]["route"][0]["evidence"], "after")
+
+    def test_cognition_lock_wait_is_scoped_to_the_request_and_reader_recovers(self):
+        self.register("prior")
+        req = request("impact", {"subject": "prior"}, "prior", budget={"ms": 5000})
+        waits = []
+
+        def lock_wait():
+            return reader.db.execute("PRAGMA busy_timeout").fetchone()[0]
+
+        def observe_read():
+            waits.append(lock_wait())
+            return TODAY
+
+        with MemoryStore(self.path, clock=observe_read) as reader:
+            self.assertEqual(lock_wait(), 5000)
+            reader.db.execute("PRAGMA busy_timeout = 137")
+            self.db.db.execute("BEGIN EXCLUSIVE")
+            try:
+                with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+                    evaluate(req, reader)
+                self.assertFalse(reader.db.in_transaction)
+                self.assertEqual(lock_wait(), 137)
+            finally:
+                self.db.db.rollback()
+            recovered = evaluate(req, reader)
+            self.assertEqual(recovered["result"]["nodes"][0]["id"], "prior")
+            self.assertEqual(waits, [0, 0])
+            self.assertEqual(lock_wait(), 137)
+            self.assertEqual(self.db.db.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+
+    def test_cognition_lock_wait_and_progress_handler_reset_on_deadline(self):
+        self.register("prior")
+        req = request("recall", {}, "prior", budget={"ms": 25})
+        self.db.db.execute("PRAGMA busy_timeout = 89")
+        with patch("automation.engineering_context.cognition_contracts.monotonic", return_value=0) as timer:
+            def expire_during_query():
+                self.assertEqual(self.db.db.execute("PRAGMA busy_timeout").fetchone()[0], 0)
+                timer.return_value = 1
+                return TODAY
+
+            with patch.object(self.db, "clock", expire_during_query):
+                expired = evaluate(req, self.db)
+            self.assertEqual(expired["result"], {"status": "ABSTAINED", "reason": "time_budget"})
+            self.assertEqual(expired["sources"], [])
+            self.assertEqual(self.db.db.execute("PRAGMA busy_timeout").fetchone()[0], 89)
+            self.assertFalse(self.db.db.in_transaction)
+            # A leaked progress handler would interrupt this statement after the deadline.
+            count = self.db.db.execute("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<500) "
+                                       "SELECT count(*) FROM n").fetchone()[0]
+            self.assertEqual(count, 500)
+
+    def test_cognition_cli_does_not_wait_for_a_locked_schema_and_can_retry(self):
+        from automation.engineering_context.cli import main
+
+        self.register("prior")
+        path = self.path.with_suffix(".json")
+        path.write_text(canonical_json({"schema": REQUEST_SCHEMA, "id": "test-read", "operation": "recall",
+                                        "sources": [{"id": "prior"}], "payload": {}}), encoding="utf-8")
+
+        def run():
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = main(["cognition", "--db", str(self.path), "--request", str(path)])
+            return code, json.loads(output.getvalue())
+
+        self.db.db.execute("BEGIN EXCLUSIVE")
+        try:
+            with patch("sqlite3.connect", wraps=sqlite3.connect) as connect:
+                self.assertEqual(run(), (2, {"status": "UNAVAILABLE", "reason": "storage_or_evidence_unavailable"}))
+                self.assertEqual(connect.call_args.kwargs["timeout"], 0)
+        finally:
+            self.db.db.rollback()
+        code, recovered = run()
+        self.assertEqual((code, recovered["result"]["status"]), (0, "FOUND"))
 
     def test_bounded_expansion_requires_review_when_the_conflict_detail_does_not_fit(self):
         note = "x" * 1050
