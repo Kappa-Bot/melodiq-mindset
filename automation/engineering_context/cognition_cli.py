@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 
 from .canonical import load_json_with_unique_members
 from .cognition_contracts import (
-    Deadline, INPUT_BYTES, OPS, Request, current, describe, fields, identifier, identities, label, result, rows,
+    Deadline, EvidenceRef, INPUT_BYTES, OPS, Request, current, describe, fields, identifier, identities, label, result, rows,
 )
 from .cognition_evidence import recall, resolve, same_authorized_revision, visible_reference
 from .memory_contract import Access, RELATIONS
@@ -14,7 +15,18 @@ from .memory_contract import Access, RELATIONS
 RECEIPT_OPERATIONS = frozenset({"assess", "learn", "reason", "simulate", "prioritize"})
 
 
-def _impact(payload: dict, store, access: Access) -> dict:
+def _impact_scope(references: tuple[EvidenceRef, ...]) -> dict[str, str] | None:
+    """A graph has one effective time and one recorded time, even across aliases."""
+    scope = {}
+    for ref in references:
+        for field in ("as_of", "known_at"):
+            value = getattr(ref, field)
+            if value is not None and scope.setdefault(field, value) != value:
+                return None
+    return scope
+
+
+def _impact(payload: dict, store, access: Access, scope: dict[str, str] | None, evidence: dict) -> dict:
     fields(payload, {"subject"}, {"target", "depth", "direction", "relations"})
     subject = identifier(payload["subject"])
     target = identifier(payload["target"]) if "target" in payload else None
@@ -27,10 +39,11 @@ def _impact(payload: dict, store, access: Access) -> dict:
     direction = payload.get("direction", "in")
     if direction not in {"in", "out"}:
         raise ValueError("invalid impact direction")
-    if store is None:
-        return {"status": "UNAVAILABLE"}
+    if scope is None or store is None or any(row["status"] == "UNAVAILABLE" for row in evidence.values()):
+        return {"status": "UNAVAILABLE", "reason": "incompatible_time_scope" if scope is None else "source_unavailable",
+                "nodes": [], "facts": [], "route": [], "conflicts": [], "bounds": []}
     return store.query(subject, exact_only=True, access=access, target=target, direction=direction,
-                       depth=depth, relations=relations, limit=8, byte_budget=6144)
+                       depth=depth, relations=relations, limit=8, byte_budget=6144, **scope)
 
 
 def _prepare(payload: dict, evidence: dict) -> dict:
@@ -55,16 +68,21 @@ def evaluate(request: Request, store=None, *, access: Access = Access(), receipt
     if store is not None:
         store.db.set_progress_handler(deadline.expired, 2000)
     try:
-        for ref in request.references:
-            if deadline.expired():
-                return result(request, {"status": "ABSTAINED", "reason": "time_budget"}, {})
-            evidence[ref.key] = resolve(store, ref, access, include_excerpt=operation == "recall",
-                                        receipt_reader=read_receipt)
+        impact = operation == "impact"
+        scope = _impact_scope(request.references) if impact else {}
+        with store.read_snapshot() if impact and request.references and store is not None else nullcontext():
+            for ref in request.references:
+                if deadline.expired():
+                    return result(request, {"status": "ABSTAINED", "reason": "time_budget"}, {})
+                if scope:
+                    ref = replace(ref, **scope)
+                evidence[ref.key] = resolve(store, ref, access, include_excerpt=operation == "recall",
+                                            active_only=impact, receipt_reader=read_receipt)
+            if impact:
+                output = _impact(request.payload, store, access, scope, evidence)
         if operation == "recall":
             fields(request.payload, set())
             output = recall(evidence)
-        elif operation == "impact":
-            output = _impact(request.payload, store, access)
         elif operation in {"reason", "simulate"}:
             from .cognition_reasoning import reason
 
@@ -81,9 +99,9 @@ def evaluate(request: Request, store=None, *, access: Access = Access(), receipt
             from .cognition_learning import learn
 
             output = learn(request.payload, evidence)
-        else:
+        elif operation == "prepare":
             output = _prepare(request.payload, evidence)
-        if store is not None and (len(request.references) > 1 or read_receipt is not None):
+        if not impact and store is not None and (len(request.references) > 1 or read_receipt is not None):
             for ref in request.references:
                 if deadline.expired():
                     return result(request, {"status": "ABSTAINED", "reason": "time_budget"}, {})
