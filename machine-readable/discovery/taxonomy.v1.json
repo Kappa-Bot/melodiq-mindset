@@ -104,6 +104,45 @@
     {"id":"visual-directions","title":"MelodIQ visual direction catalog and material selection","aliases":["glassmorphism neumorphism neomorphism neumorfismo soft ui efecto cristal catálogo visual catalogo materiales elegir estilo consola interna","visual directions glass materials material design internal console selectable styles local DESIGN"],"artifacts":["pat-visual-direction-catalog"]},
     {"id":"release","title":"Verification, CI and release evidence","aliases":["pruebas tests verificacion despliegue produccion ci release evidencias gates workflows"],"artifacts":["pol-verification-definition-of-done","std-testing-release-quality-baseline","pb-quality-release-review"]},
     {"id":"governance","title":"Governance, authority and knowledge promotion","aliases":["gobernanza autoridad aprendizaje conocimiento fuentes reglas"],"artifacts":["gov-handbook-governance","gov-source-authority","gov-knowledge-promotion","gov-document-lifecycle"]},
+    {
+      "id":"memory-time-cutoffs",
+      "title":"Memory read cutoffs and source withdrawal dates",
+      "single_request_except":{"text":"^(?:do not (?:change|modify) (?:the )?database|no (?:cambies|modifiques) la base de datos)[.!?]?$"},
+      "match_query":{"all":[
+        {"text":"(?<![\\w-])memory(?![\\w-])"},
+        {"any":[
+          {"all":[
+            {"text":"(?<![\\w-])--(?:as-of|known-at|effective-at)(?![\\w-])"},
+            {"text":"^¿?(?:(?:melodiq )?memory(?: (?:query|trace|impact|sync|withdraw))? --(?:as-of|known-at|effective-at)(?:[= ]\\d[\\d:tz+.-]*)?[.!?]?$|(?:what|which|how|why|when|does|can|compare|explain|(?:en |con |de )?que|cual|como|cuando|por que|para que|explica|compara)\\b)"}
+          ]},
+          {"all":[
+            {"text":"\\b(?:what did (?:melodiq )?memory know|what (?:melodiq )?memory knew|what was known at|que (?:sabia (?:melodiq )?memory|(?:melodiq )?memory sabia|se (?:sabia|conocia)))\\b"},
+            {"text":"\\b(?:yesterday|today|last|on|at|during|ago|as of|ayer|hoy|hace|el|la semana|entonces|en esa fecha|\\d{4})\\b"}
+          ]},
+          {"all":[
+            {"text":"\\b(?:withdraw(?:al|ing|n)?|retir(?:ar|a|ada)|retire|se conocia)\\b"},
+            {"text":"\\b(?:sources?|fuentes?)\\b"}
+          ]},
+          {"all":[
+            {"text":"\\b(?:cutoff|fecha de corte)\\b"},
+            {"text":"\\b(?:trace|query|queries|impact|sync|consultas?)\\b"}
+          ]},
+          {"all":[
+            {"text":"\\b(?:date|when)\\b"},
+            {"text":"^(?:melodiq )?memory withdrawal date[.?]?$|\\b(?:memory (?:withdraw|uses? for withdrawal)|withdrawal (?:in|from) (?:melodiq )?memory)\\b"}
+          ]},
+          {"text":"\\b(?:(?:query|read|trace|recall) (?:melodiq )?memory as of|memory (?:answer|query|read|trace|recall) as of|as-of queries)\\b"}
+        ]},
+        {"none":[
+          {"text":",|[.!?]\\s*\\S|\\b(?:and|y)\\s+(?:review|check|audit|explain|discuss|revisa|comprueba|audita|explica)\\b"},
+          {"text":"\\b(?:don['’]t|not|never|no(?! (?:indico|especifico|paso) --)|skip|without|sin|ignore|ignora|except|excluding|tradu\\w*|translat\\w*|rephrase|how (?:do i|to) say|como se dice)\\b"},
+          {"text":"\\b(?:security|seguridad|permissions?|permisos?|access|acceso|authori\\w*|autori\\w*|who|quien\\w*|migrations?|migracion\\w*|tenant|clinics?|clinicas?|patients?|pacientes?|cognition|core|deploy\\w*|despliegue)\\b"},
+          {"text":"\\b(?:human|card|bank|account|payment|usage|consum\\w*|costs?|cpu|ram|sql|sqlite|bytes?|budget|presupuesto|working memory|memory table|much memory|cuanta memoria)\\b"},
+          {"text":"\\b(?:versions?|versiones|release|tooltip|button|ui|boton|tests?|pruebas?|docs?|parse\\w*|shell|git|debug|refactor\\w*|implement\\w*|add\\w*|anad\\w*|fix|corrig\\w*|update|actualiza\\w*|edit\\w*|as text)\\b"}
+        ]}
+      ]},
+      "artifacts":["ref-melodiq-memory"]
+    },
     {"id":"melodiq-memory","title":"Temporal and federated organizational memory","aliases":["memoria bitemporal grafo procedencia impacto historial vigencia contradicciones retirada revocacion","temporal memory evidence graph impact provenance history validity conflicts retirement revocation"],"artifacts":["ref-melodiq-memory"]},
     {
       "id":"cognition-database-waits",

@@ -460,6 +460,58 @@ class DiscoveryRoutingTests(unittest.TestCase):
         for task in ("Revisa los permisos", "Review the access permissions of a customer account"):
             self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
 
+    def test_memory_time_questions_find_the_local_reference(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        for task in (
+            "Memory --known-at", "¿Qué es --known-at en Memory?",
+            "¿Cuál es la diferencia entre --as-of y --known-at en Memory?",
+            "Memory trace --known-at 2026-01-03", "How does --effective-at work in Memory sync?",
+            "Which date does Memory use for withdrawal?", "¿Qué fecha usa Memory para retirar una fuente?",
+            "How do I schedule a source withdrawal in Memory?", "Which cutoff is used for Memory trace?",
+            "What did MelodIQ Memory know on 2026-02-01?", "¿Cómo puedo ver lo que sabía Memory ayer?",
+            "How do I query Memory as of yesterday?", "Can Memory show what was known at the time?",
+            "¿Puedo buscar en Memory lo que se sabía ayer?", "¿Cómo consulto lo que Memory sabía el lunes?",
+            "¿Qué fecha toma Memory si no indico --effective-at?", "Fecha de corte de las consultas de Memory",
+            "Does Memory support as-of queries?", "What is the effective date of a withdrawal in Memory?",
+            "¿En qué se distinguen --known-at y --as-of en MelodIQ Memory?", "Memory withdrawal date",
+            "What did Memory know at the start of the week?", "¿Qué sabía Memory hace dos días?",
+            "Memory --known-at; do not modify the database",
+        ):
+            with self.subTest(task=task):
+                hit = search(index, task, limit=1)[0]
+                self.assertEqual((hit["id"], hit.get("matched_topic")), ("ref-melodiq-memory", "memory-time-cutoffs"))
+                self.assertNotIn("matched_rule", hit)
+
+    def test_memory_time_hint_preserves_other_sources_and_history(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        previous = dict(index, topics=[t for t in index["topics"] if t["id"] != "memory-time-cutoffs"])
+        for task in (
+            "--known-at", "Cognition impact referencing Memory --as-of", "Memory --known-atom",
+            "How do I use --as-of in my in-memory database?", "Review CPU and memory as of Friday",
+            "What did my memory know yesterday?", "When is my withdrawal date in Memory Bank?",
+            "Compare memory use and the withdrawal date for a product", "Fecha de retirada de efectivo en Memory",
+            "What version of Memory introduced --as-of?", "¿Quién puede usar --known-at en Memory?",
+            "Memory --known-at documentation in a UI tooltip", "Update Memory --as-of in the CLI",
+            "Añade la opción --known-at a Memory", "Refactor the parser for Memory --effective-at",
+            "¿Cuántos bytes admite Memory --known-at?", "Query as of timestamp on a memory table in SQL Server",
+            "What did memory know after a concussion?", "What did Memory know about the database release?",
+            "Do I need admin access to use --known-at in Memory?", "When was --known-at added to Memory?",
+            "Memory --known-at docs", "Estimate memory cost for --effective-at", "Memory --known-at in JavaScript",
+            "¿Cuánto cobra Agurto?", "Library portfolio", "Memory --as-of. Review the migration.",
+            "Memory alternatives; what does --as-of mean?", "Review permissions; Memory --known-at",
+            "Memory --as-of and cross-tenant access to patient records",
+            "No expliques Memory --known-at", "Ignore Memory --as-of", "Translate Memory --as-of into German",
+            'Review "Memory --known-at" in the heading', "Does the CLI use --known-at without Memory?",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task), search(previous, task))
+        for task in ("Memory --known-at", "¿Qué fecha usa Memory para retirar una fuente?"):
+            self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
+
     def test_cognition_database_waits_find_the_runtime_reference(self):
         from automation.engineering_context.discovery import build_discovery, search
 
