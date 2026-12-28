@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 
 from .canonical import canonical_json
-from .memory_contract import Access, MEMORY_KINDS, Node, Projection, RELATIONS, index_terms, now, when
+from .memory_contract import Access, MEMORY_KINDS, Node, Projection, RELATIONS, index_terms, now, optional_time, when
 
 APPLICATION_ID = 0x4D4C4D45
 SCHEMA_VERSION = 1
@@ -59,10 +59,6 @@ SCHEMA = (
     ) WITHOUT ROWID""",
     "CREATE INDEX memory_term_node ON memory_term(node)",
 )
-
-
-def _normal(value: str | None) -> str | None:
-    return when(value) if value else None
 
 
 class MemoryStore:
@@ -131,7 +127,8 @@ class MemoryStore:
         """Apply changes together. An explicit complete collection also retires absent sources."""
         if len(projections) > 16000 or len({item.source for item in projections}) != len(projections):
             raise ValueError("invalid or duplicate memory source inventory")
-        if collection is not None and (not effective_at or any(item.collection != collection for item in projections)):
+        effective = optional_time(effective_at)
+        if collection is not None and (effective is None or any(item.collection != collection for item in projections)):
             raise ValueError("collection replacement requires an effective time and matching sources")
         if sum(len(item.nodes) + len(item.facts) for item in projections) > 160000:
             raise ValueError("memory source inventory exceeds the total record budget")
@@ -159,7 +156,7 @@ class MemoryStore:
                 self._insert_facts(sequence, item)
             if collection is not None:
                 present = {item.source for item in projections}
-                retired = self._retire_missing(collection, present, when(effective_at), recorded)
+                retired = self._retire_missing(collection, present, effective, recorded)
         return {"added": added, "changed": changed, "unchanged": unchanged, "retired": retired}
 
     def _recorded(self) -> str:
@@ -212,8 +209,8 @@ class MemoryStore:
                 (snapshot, id, kind, title, summary, locator, aliases, verification, lifecycle, valid_from, valid_until)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (sequence, record.id, record.kind, record.title, record.summary, record.locator,
-                 canonical_json(record.aliases), record.verification, record.lifecycle, _normal(record.valid_from),
-                 _normal(record.valid_until))).lastrowid
+                 canonical_json(record.aliases), record.verification, record.lifecycle, optional_time(record.valid_from),
+                 optional_time(record.valid_until))).lastrowid
             self.db.executemany("INSERT INTO memory_term(term, node) VALUES (?, ?)",
                                 ((term, row_id) for term in record.terms()))
 
@@ -229,7 +226,7 @@ class MemoryStore:
                     raise ValueError("memory assertion target is unavailable in the source scope")
             self.db.execute("""INSERT INTO memory_fact VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                             (sequence, fact.id, fact.subject, fact.relation, fact.object_id, fact.value,
-                             fact.evidence, fact.verification, _normal(fact.valid_from), _normal(fact.valid_until)))
+                             fact.evidence, fact.verification, optional_time(fact.valid_from), optional_time(fact.valid_until)))
 
     def _retire_missing(self, collection: str, present: set[str], effective: str, recorded: str) -> int:
         rows = self.db.execute("SELECT id FROM memory_source WHERE collection=? AND revoked=0", (collection,))
@@ -328,8 +325,8 @@ class MemoryStore:
         if len(relations) > len(RELATIONS) or set(relations) - RELATIONS:
             raise ValueError("invalid memory relation filter")
         checked = self._read_at or when(self.clock())
-        valid_time = when(as_of) if as_of else checked
-        system_time = when(known_at) if known_at else checked
+        valid_time = optional_time(as_of) or checked
+        system_time = optional_time(known_at) or checked
         if system_time > checked:
             raise ValueError("known_at cannot be in the future")
         result = {"schema": RESULT_SCHEMA, "status": "UNAVAILABLE", "as_of": valid_time, "known_at": system_time,

@@ -3,10 +3,10 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.4"
+version: "1.5"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
-last_verified: 2026-12-21
+last_verified: 2026-12-28
 review_due: 2027-03-01
 ---
 
@@ -48,7 +48,9 @@ Omit `--root` for local lexical lookup, an exact `--id`, a time cutoff, historic
 
 Use `context --memory-db PATH --memory-bytes 4096` on an existing context command to add a recall block. It uses only approved public Mindset projections and requires the same discovery index identity as the context capsule. Query results include the reason for retrieval, the exact source locator, a source revision, a fingerprint and verification state. The base router keeps its own applicability and authority checks.
 
-`--as-of` selects valid time and `--known-at` selects knowledge recorded by a point in time. Both accept UTC dates or timezone-qualified instants. `--historical` additionally includes draft and historical catalog entries from the selected snapshot, with their lifecycle visible. Check `history` for available recorded versions before choosing a cutoff.
+`--as-of` selects valid time and `--known-at` selects knowledge recorded by a point in time. Each omitted cutoff defaults to the time of the read. `--historical` additionally includes draft and historical catalog entries from the selected snapshot, with their lifecycle visible. Check `history` for available recorded versions before choosing a cutoff.
+
+Use a UTC date such as `2026-12-01` or a timestamp with a time zone such as `2026-12-01T09:00:00+01:00`. The same formats apply to `--effective-at` on `sync` and `withdraw`. Omit that option to apply the change now. An empty value returns `UNAVAILABLE` with exit code 2 before either command opens the database. Check the date supplied by your script before retrying. If you repeat a time option, every value must parse and the last one applies.
 
 For `trace`, supply exact start and destination IDs. An empty destination is invalid. Use `--relation` to narrow edges and `--direction in` to find dependants. A response reports `COMPLETE` for a closed exact lookup or path, `PARTIAL` for search, expansion or a reached bound, and `UNAVAILABLE` when the projection cannot support the read. Visible conflicting evidence takes precedence. A returned `contradicts` hop yields `CONTRADICTORY` and triggers review in Cognition impact. Check `bounds` even then. A truncated path proves only the returned hops.
 
@@ -79,6 +81,8 @@ Observe and extract evidence, relate it with stable IDs, verify the owner and da
 The store compares source revisions and normalized fingerprints, stages changed nodes and assertions in a single transaction, and records missing sources as withdrawals on full collection sync. Unchanged projections leave their index rows intact. Scheduled revisions already recorded are withdrawn at the effective cutoff too. Restore a source through an explicit authorized reimport. A source change with an unchanged upstream identity is an integrity error.
 
 `memory check` checks SQLite structure, references and the derived lexical terms. `memory reindex` rebuilds lexical terms while preserving evidence and valid-time history. Rebuild the graph in a fresh file by replaying the authorized snapshots in recorded order. A rebuild from the current input alone recovers current coverage. Use approved original receipts when historical reconstruction is required. The database carries an application ID and schema version. For a future format change, build the new projection in a separate file and verify it before selection. Keep the prior authorized projection for rollback subject to retention and deletion.
+
+For an open validity or retention bound in a Python projection, omit `valid_from`, `valid_until` or `retain_until`, or pass `None`. An empty string rejects the import. Existing records keep their stored bounds.
 
 Use `withdraw` for an effective-time retirement. Use `purge` for an authorized permanent removal from this projection. Purge removes version rows, derived terms and incident facts, and keeps a deny marker for the source ID. Expired data is excluded even from historical recall. Apply the source retention decision explicitly to SQLite files, backups, output files, proposals, exports and prior agent context. SQLite deletes locally using `secure_delete`. Physical media, copies and backups require the owner's retention procedure. [SQLite transactions](https://sqlite.org/lang_transaction.html) · [SQLite deletion controls](https://sqlite.org/pragma.html#pragma_secure_delete)
 
