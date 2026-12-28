@@ -3,7 +3,7 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.6"
+version: "1.7"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
 last_verified: 2026-12-28
@@ -42,9 +42,9 @@ The detector recognizes short Spanish and English questions. For a bare English 
 
 Verified queries and context recall check the index revision, content fingerprint and source policy of every visible live public Mindset record in one database read transaction. The policy covers collection, owner, scope, classification, authority and retention. A mismatch returns `UNAVAILABLE` with `canonical_index_differs`, even if a backdated correction left the index marker intact. Verify the intended snapshot before explicitly syncing it.
 
-Both `sync --root` and `query --root` verify the compiled snapshot against the local Handbook by default. For an already verified artifact, add `--sha256 DIGEST` from a trusted snapshot receipt to pin the bytes of `machine-readable/compiled/discovery.json` and skip source recompilation. A pin establishes identity with that receipt. Neither mode checks the remote or updates the checkout.
+Both `sync --root` and `query --root` verify the compiled snapshot against the local Handbook by default. To pin an already verified artifact, pass `--sha256 DIGEST` from a trusted snapshot receipt. Memory checks the bytes of `machine-readable/compiled/discovery.json` against that receipt and skips source recompilation. Neither mode checks the remote or updates the checkout.
 
-Omit `--sha256` to use local verification with `--root`. An empty value is an error. Memory expects 64 lowercase hexadecimal digits for a file and the catalog's full `sha256:` value for `--document-sha256`. Repeated values for the same option must agree. If a value is empty, malformed or conflicts with another, Memory returns `UNAVAILABLE` and exit code 2 before opening the database or writing an export. Check the selected receipt and any options added by your script before retrying.
+Omit the option for local verification. Repeated values for the same option must agree. If a digest is empty, malformed or conflicts with another, Memory returns `UNAVAILABLE` and exit code 2 before opening the database or writing an export. Check the [digest formats](#choose-between-the-file-and-document-digests) against the selected receipt and inspect any options added by your script before retrying.
 
 Omit `--root` for local lexical lookup, an exact `--id`, a time cutoff, historical entries or an explicitly authorized local scope. For example, `memory query --db PATH --text "retention privacy"` searches the selected database directly.
 
@@ -110,6 +110,8 @@ python -m automation.engineering_context search --root . --query "how to trace a
 
 Check `local_availability` and open the indicated source. This example leads to `ref-melodiq-memory`. To inspect the public evidence for your question, pass it to `memory query --db PATH --root . --text`. A ranked match cannot replace a pinned reference.
 
+### Choose between the file and document digests
+
 `memory public-catalog` exports public document metadata and direct relations. After verifying the release, copy the exact ID and the full `sha256` field from its catalog record or the Bridge `--memory-id` result. With a local Memory database and the selected checkout, replace `PATH` and `DOCUMENT_HASH` below.
 
 ```text
@@ -119,7 +121,7 @@ python -m automation.engineering_context memory query --db PATH --root . --id re
 | Value | Where it belongs |
 | --- | --- |
 | `records[ID].sha256` | Pass the catalog value unchanged to `--document-sha256`, including `sha256:`. It identifies the indexed text. Hashing the file bytes can give a different value. |
-| Trusted digest of the bytes of `discovery.json` | Optional `--sha256` for an already verified index. |
+| Trusted digest of the bytes of `discovery.json` | Optional `--sha256` for an already verified index. Use 64 lowercase hexadecimal digits without a prefix. |
 | `nodes[0].provenance.revision` | Use with the returned ID in [Cognition](melodiq-cognition.md) under `sources`. A change in relations can change this revision even when the document text stays the same. |
 
 Continue only on `COMPLETE` with the requested ID. Check the returned locator, owner source, scope and review date. The result verifies one document against the selected current projection. It grants no private access and says nothing about the freshness of the rest of the Bridge release or remote main.

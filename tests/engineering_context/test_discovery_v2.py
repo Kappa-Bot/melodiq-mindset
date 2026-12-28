@@ -460,6 +460,23 @@ class DiscoveryRoutingTests(unittest.TestCase):
         for task in ("Revisa los permisos", "Review the access permissions of a customer account"):
             self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
 
+    def test_memory_digest_comparisons_find_the_guide_without_displacing_performance(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        for task in (
+            "What is the difference between --sha256 and --document-sha256 in Memory?",
+            "How do I choose between --document-sha256 and --sha256 in Memory?",
+            "What is the difference between the file digest and the document digest in Memory?",
+            "How do I pin an existing Memory artifact?",
+            "¿Cuál es la diferencia entre --sha256 y --document-sha256 en Memory?",
+            "¿Cómo consultar un documento por su huella en MelodIQ Memory?",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task, limit=1)[0]["id"], "ref-melodiq-memory")
+        self.assertEqual(search(index, "Estimate memory consumption for --sha256", limit=1)[0]["id"],
+                         "pat-performance-budgeting")
+
     def test_memory_time_questions_find_the_local_reference(self):
         from automation.engineering_context.discovery import build_discovery, search
 
