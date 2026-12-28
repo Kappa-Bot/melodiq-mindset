@@ -31,12 +31,26 @@ IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,255}\Z")
 
 def when(value: str) -> str:
     """Compare UTC dates/instants with a canonical sortable representation."""
-    if len(value) == 10:
-        value += "T00:00:00Z"
-    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if result.tzinfo is None:
-        raise ValueError("memory timestamps require a timezone")
-    return result.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    try:
+        if not isinstance(value, str):
+            raise ValueError
+        if len(value) == 10:
+            value += "T00:00:00Z"
+        # fromisoformat can carry excess offset minutes or seconds into the next unit.
+        offset = re.search(r"[+-]\d{2}:?(\d{2})(?::?(\d{2}))?(?:[.,]\d+)?$", value)
+        if offset and any(int(part) >= 60 for part in offset.groups("0")):
+            raise ValueError
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if result.tzinfo is None:
+            raise ValueError
+        return result.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (ValueError, OverflowError):
+        raise ValueError("Provide a UTC date (YYYY-MM-DD) or a timestamp with a valid time zone.") from None
+
+
+def optional_time(value: str | None) -> str | None:
+    """Only an omitted bound can leave a time interval open."""
+    return when(value) if value is not None else None
 
 
 def now() -> str:
@@ -63,12 +77,9 @@ def _text(value: str, limit: int, *, required: bool = False) -> None:
 
 
 def _interval(start: str | None, end: str | None) -> None:
-    if start and end and when(start) >= when(end):
+    start, end = optional_time(start), optional_time(end)
+    if start is not None and end is not None and start >= end:
         raise ValueError("memory validity must be a nonempty half-open interval")
-    if start:
-        when(start)
-    if end:
-        when(end)
 
 
 @dataclass(frozen=True)
@@ -170,8 +181,7 @@ class Projection:
             raise ValueError("scoped memory requires its own access scope")
         when(self.observed_at)
         when(self.effective_at)
-        if self.retain_until:
-            when(self.retain_until)
+        optional_time(self.retain_until)
         if len(self.nodes) > 4096 or len(self.facts) > 16384:
             raise ValueError("source projection exceeds the record limit")
         for objects in (self.nodes, self.facts):
@@ -188,8 +198,7 @@ class Projection:
             for item in sorted(items, key=lambda row: row.id):
                 data = asdict(item)
                 for key in ("valid_from", "valid_until"):
-                    if data[key]:
-                        data[key] = when(data[key])
+                    data[key] = optional_time(data[key])
                 result.append(data)
             return result
 
@@ -197,4 +206,4 @@ class Projection:
 
     def policy(self) -> tuple[str, ...]:
         return (self.collection, self.owner, self.scope, self.classification, self.authority,
-                when(self.retain_until) if self.retain_until else "")
+                optional_time(self.retain_until) or "")

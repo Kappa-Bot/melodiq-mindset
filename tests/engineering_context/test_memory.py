@@ -332,6 +332,59 @@ class MemoryStoreTests(unittest.TestCase):
             self.assertEqual(self.run_memory("query", "--text", "policy", "--sha256", "0" * 64)[0], 2)
             loader.assert_not_called()
 
+    def test_explicit_time_cutoffs_never_fall_back_to_current_evidence(self):
+        a, b = Node("a", "temporal", "Prior"), Node("b", "temporal", "Current")
+        self.db.sync([source("doc", a, b, facts=(relation("a", "requires", "b", "proof"),))])
+        for flag in ("--as-of", "--known-at"):
+            for command in (("query", "--id", "a"), ("impact", "--id", "b"),
+                            ("trace", "--id", "a", "--target", "b")):
+                with self.subTest(command=command, flag=flag):
+                    code, response = self.run_memory(*command, flag, "")
+                    self.assertEqual((code, response["status"]), (2, "UNAVAILABLE"))
+                    self.assertFalse(response.get("nodes"))
+            with self.subTest(flag=flag), self.assertRaises(ValueError):
+                self.db.query("a", **{flag[2:].replace("-", "_"): ""})
+        for invalid in ("private-input", "2026-01-03T08:30:00", "0001-01-01T00:00:00+01:00",
+                        "2026-01-03T08:30:00+01:60", "2026-01-03T08:30:00-01:00:60"):
+            with self.subTest(invalid=invalid):
+                code, response = self.run_memory("query", "--id", "a", "--as-of", invalid, "--as-of", EARLY)
+                self.assertEqual((code, response["status"]), (2, "UNAVAILABLE"))
+                self.assertNotIn(invalid, response["reason"])
+                self.assertIn("YYYY-MM-DD", response["reason"])
+        code, result = self.run_memory("query", "--id", "a", "--as-of", LATE, "--as-of", "2026-01-03T01:00:00+01:00",
+                                       "--known-at", EARLY)
+        self.assertEqual((code, result), (0, self.db.query("a")))
+
+    def test_explicit_time_is_checked_before_opening_storage(self):
+        _, pin = self.handbook()
+        sync = ("sync", "--root", str(self.path.parent), "--sha256", pin)
+        withdraw = ("withdraw", "--source", "mindset:guide")
+        with patch("automation.engineering_context.memory_store.MemoryStore", side_effect=AssertionError) as store:
+            for command, option in ((sync, "--effective-at"), (withdraw, "--effective-at"),
+                                    (("query", "--id", "a"), "--as-of"), (("impact", "--id", "a"), "--known-at"),
+                                    (("trace", "--id", "a", "--target", "b"), "--as-of")):
+                for invalid in ("", " ", "9999-12-31T23:59:59-01:00"):
+                    with self.subTest(command=command[0], invalid=invalid):
+                        code, response = self.run_memory(*command, option, invalid, option, EARLY)
+                        self.assertEqual((code, response["status"]), (2, "UNAVAILABLE"))
+            store.assert_not_called()
+        self.assertGreater(self.run_memory(*sync)[1]["added"], 0)
+        self.assertTrue(self.run_memory(*withdraw)[1]["withdrawn"])
+
+    def test_explicit_time_bounds_cannot_turn_into_open_ended_records(self):
+        node = Node("a", "temporal", "Notice")
+        fact = Fact("claim", "a", "has_value", value="yes", evidence="proof")
+        entry = source("doc", node, facts=(fact,))
+        invalid = [replace(entry, retain_until="")]
+        for field in ("valid_from", "valid_until"):
+            invalid.append(replace(entry, nodes=(replace(node, **{field: ""}),)))
+            invalid.append(replace(entry, facts=(replace(fact, **{field: ""}),)))
+        for projection in invalid:
+            with self.subTest(projection=projection), self.assertRaises(ValueError):
+                self.db.sync([projection])
+        self.assertEqual(self.db.query("a")["status"], "UNAVAILABLE")
+        self.assertEqual(self.db.sync([entry])["added"], 1)
+
     def test_bitemporal_correction_expiry_and_retirement(self):
         old = source("doc", Node("rule:gate", "procedural", "Prior", valid_until=FUTURE))
         self.assertEqual(self.db.sync([old])["added"], 1)

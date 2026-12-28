@@ -13,12 +13,20 @@ PROPOSAL_SCHEMA = "melodiq-memory/proposal/v1"
 PROMOTION_OWNER = "governance/knowledge-promotion.md"
 
 
+def _time_option(values: list[str] | None) -> str | None:
+    """Validate every occurrence and preserve the CLI's last-value precedence."""
+    selected = None
+    for value in values or ():
+        selected = when(value)
+    return selected
+
+
 def _sync(args) -> dict:
     from .memory_sources import GENESIS, MINDSET, genesis_projections, mindset_index, mindset_projections
     from .memory_store import MemoryStore
 
     observed = now()
-    effective = when(args.effective_at) if args.effective_at else observed
+    effective = _time_option(args.effective_at) or observed
     if args.root:
         entries = mindset_projections(mindset_index(args.root, expected=args.sha256),
                                       observed=observed, effective=effective)
@@ -130,6 +138,8 @@ def _verified_query(db, args, text: str, **options) -> dict:
 def _recall(args) -> dict:
     from .memory_store import MemoryStore
 
+    as_of = _time_option(getattr(args, "as_of", None))
+    known_at = _time_option(getattr(args, "known_at", None))
     with MemoryStore(args.db) as db:
         if args.memory_command == "history":
             return db.history(args.source, access=_access(args), limit=args.limit, byte_budget=args.bytes)
@@ -145,7 +155,7 @@ def _recall(args) -> dict:
                 raise ValueError("Use --document-sha256 with --root and --id together.")
             if args.root is not None:
                 return _verified_query(db, args, text, **options)
-        return db.query(text, access=_access(args), as_of=args.as_of, known_at=args.known_at,
+        return db.query(text, access=_access(args), as_of=as_of, known_at=known_at,
                         historical=args.historical, target=getattr(args, "target", None),
                         exact_only=args.identity is not None, **options)
 
@@ -165,13 +175,14 @@ def contextual_recall(db_path: Path, text: str, index: dict, reading: list[dict]
 def _maintenance(args) -> dict:
     from .memory_store import MemoryStore
 
+    effective = _time_option(args.effective_at) if args.memory_command == "withdraw" else None
     with MemoryStore(args.db, writable=args.memory_command != "check") as db:
         if args.memory_command == "check":
             return db.integrity()
         if args.memory_command == "reindex":
             return {"rebuilt_terms": db.reindex()}
         if args.memory_command == "withdraw":
-            return {"withdrawn": db.withdraw(args.source, effective_at=args.effective_at or now())}
+            return {"withdrawn": db.withdraw(args.source, effective_at=effective or now())}
         return {"purged": db.purge(args.source)}
 
 
@@ -269,7 +280,7 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             source.add_argument("--graphify", type=Path, help="Pinned code-only Graphify proof envelope")
             command.add_argument("--sha256")
             command.add_argument("--project", help="Code projection scope name")
-            command.add_argument("--effective-at")
+            command.add_argument("--effective-at", action="append")
         elif name in {"query", "trace", "impact"}:
             lookup = command.add_mutually_exclusive_group(required=True)
             lookup.add_argument("--text", help="Stable identifier or query text")
@@ -281,8 +292,8 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             elif name == "trace":
                 command.add_argument("--target", required=True, help="Exact destination ID for a path from an exact start ID")
             access(command)
-            command.add_argument("--as-of")
-            command.add_argument("--known-at")
+            command.add_argument("--as-of", action="append")
+            command.add_argument("--known-at", action="append")
             command.add_argument("--limit", type=int, default=5)
             command.add_argument("--depth", type=int, default=0 if name == "query" else 3)
             command.add_argument("--direction", choices=("in", "out"), default="in" if name == "impact" else "out")
@@ -298,7 +309,7 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
         elif name in {"withdraw", "purge"}:
             command.add_argument("--source", required=True, help="Exact source identity")
             if name == "withdraw":
-                command.add_argument("--effective-at")
+                command.add_argument("--effective-at", action="append")
         elif name == "propose":
             access(command)
             command.add_argument("--subject", required=True)
