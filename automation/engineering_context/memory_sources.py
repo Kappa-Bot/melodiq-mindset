@@ -37,7 +37,7 @@ def clipped(value: str, budget: int) -> str:
 
 
 def pinned_bytes(path: Path, expected: str, maximum: int) -> bytes:
-    if not HEX.fullmatch(expected) or not path.is_file() or path.stat().st_size > maximum:
+    if not isinstance(expected, str) or not HEX.fullmatch(expected) or not path.is_file() or path.stat().st_size > maximum:
         raise ValueError("invalid pinned memory input")
     with path.open("rb") as stream:
         raw = stream.read(maximum + 1)
@@ -49,7 +49,7 @@ def pinned_bytes(path: Path, expected: str, maximum: int) -> bytes:
 def mindset_index(root: Path, *, expected: str | None = None) -> dict:
     """Load an explicitly pinned projection or the verified canonical compiler output."""
     location = root / "machine-readable" / "compiled"
-    if expected:
+    if expected is not None:
         raw = pinned_bytes(location / "discovery.json", expected, MAX_DISCOVERY)
         index = load_json_with_unique_members(raw.decode("utf-8"), label="memory discovery index")
     else:

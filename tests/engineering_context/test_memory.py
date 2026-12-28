@@ -16,7 +16,7 @@ from automation.engineering_context.memory_cli import contextual_recall
 from automation.engineering_context.memory_contract import Access, Fact, Node, Projection, relation
 from automation.engineering_context.memory_federation import CORE_READ_TOOL, read_references
 from automation.engineering_context.memory_sources import (
-    MINDSET_INDEX_SOURCE, genesis_projections, mindset_projections, public_catalog,
+    MINDSET_INDEX_SOURCE, genesis_projections, mindset_index, mindset_projections, public_catalog,
 )
 from automation.engineering_context.memory_store import MemoryStore
 
@@ -128,6 +128,73 @@ class MemoryStoreTests(unittest.TestCase):
         raw = canonical_json(index).encode()
         (compiled / "discovery.json").write_bytes(raw)
         return index, sha256(raw).hexdigest()
+
+    def test_memory_pin_omission_alone_selects_local_compilation(self):
+        index, pin = self.handbook()
+        root = self.path.parent
+        with patch("automation.engineering_context.memory_sources.verified_compiled_payloads",
+                   return_value=({"discovery.json": index}, [])) as compiler:
+            for value in ("", " ", "not-a-digest", "0" * 64, False, 0):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    mindset_index(root, expected=value)
+            self.assertEqual(mindset_index(root, expected=pin), index)
+            compiler.assert_not_called()
+            self.assertEqual(mindset_index(root), index)
+            compiler.assert_called_once()
+
+    def test_memory_pin_errors_stop_before_loading_or_opening_storage(self):
+        root = ("--root", str(self.path.parent))
+        pin = "a" * 64
+        document = "sha256:" + pin
+        with (
+            patch("automation.engineering_context.memory_sources.mindset_index", side_effect=AssertionError),
+            patch("automation.engineering_context.memory_sources.genesis_projections", side_effect=AssertionError),
+            patch("automation.engineering_context.memory_graphify.graphify_projections", side_effect=AssertionError),
+            patch("automation.engineering_context.memory_store.MemoryStore", side_effect=AssertionError),
+        ):
+            for command, option, valid in (
+                (("sync", *root), "--sha256", pin),
+                (("sync", "--genesis", "ledger.jsonl"), "--sha256", pin),
+                (("sync", "--graphify", "graph.json", "--project", "test"), "--sha256", pin),
+                (("query", *root, "--text", "isolation"), "--sha256", pin),
+                (("query", *root, "--id", "guide"), "--document-sha256", document),
+            ):
+                for values in (("",), (" ",), ("private-input",), ("A" * 64,), ("", valid),
+                               (valid, ""), (valid, valid[:-1] + "b")):
+                    args = [arg for value in values for arg in (option, value)]
+                    with self.subTest(command=command[0], option=option, values=values):
+                        code, result = self.run_memory(*command, *args)
+                        self.assertEqual((code, result["status"]), (2, "UNAVAILABLE"))
+                        self.assertIn(option, result["reason"])
+                        self.assertNotIn("private-input", result["reason"])
+
+    def test_memory_pin_conflict_stops_graphify_before_export(self):
+        from automation.engineering_context.cli import main
+
+        path = self.path.parent / "envelope.json"
+        output = io.StringIO()
+        with patch("automation.engineering_context.memory_graphify.bind_graphify", side_effect=AssertionError), \
+                redirect_stdout(output):
+            code = main(["memory", "bind-graphify", "--graphify", "graph.json", "--source-root", ".",
+                         "--output", str(path), "--project", "test", "--sha256", "a" * 64, "--sha256", "b" * 64])
+        self.assertEqual((code, json.loads(output.getvalue())["status"]), (2, "UNAVAILABLE"))
+        self.assertFalse(path.exists())
+
+    def test_memory_pin_identical_repeats_keep_the_original_receipt_and_reference(self):
+        from automation.engineering_context.cli import build_parser
+
+        index, pin = self.handbook()
+        root = ("--root", str(self.path.parent), "--sha256", pin, "--sha256=" + pin)
+        options = build_parser().parse_args(["memory", "sync", "--db", str(self.path), *root])
+        for _ in range(2):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = options.func(options)
+            self.assertEqual((code, json.loads(output.getvalue())["input_sha256"]), (0, pin))
+        document = public_catalog(index)["records"]["guide"]["sha256"]
+        code, result = self.run_memory("query", *root, "--id", "guide",
+                                       "--document-sha256", document, "--document-sha256=" + document)
+        self.assertEqual((code, result["status"], result["nodes"][0]["id"]), (0, "COMPLETE", "guide"))
 
     def test_verified_memory_query_uses_the_pinned_public_order_without_lexical_backfill(self):
         index, pin = self.handbook()

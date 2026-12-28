@@ -3,7 +3,7 @@ id: ref-melodiq-memory
 kind: reference
 status: active
 owner: engineering
-version: "1.5"
+version: "1.6"
 applies_to: [engineering-handbook, agent-tooling, knowledge-management]
 sources: [src-graphify-09124, src-sqlite-transaction]
 last_verified: 2026-12-28
@@ -43,6 +43,8 @@ The detector recognizes short Spanish and English questions. For a bare English 
 Verified queries and context recall check the index revision, content fingerprint and source policy of every visible live public Mindset record in one database read transaction. The policy covers collection, owner, scope, classification, authority and retention. A mismatch returns `UNAVAILABLE` with `canonical_index_differs`, even if a backdated correction left the index marker intact. Verify the intended snapshot before explicitly syncing it.
 
 Both `sync --root` and `query --root` verify the compiled snapshot against the local Handbook by default. For an already verified artifact, add `--sha256 DIGEST` from a trusted snapshot receipt to pin the bytes of `machine-readable/compiled/discovery.json` and skip source recompilation. A pin establishes identity with that receipt. Neither mode checks the remote or updates the checkout.
+
+Omit `--sha256` to use local verification with `--root`. An empty value is an error. Memory expects 64 lowercase hexadecimal digits for a file and the catalog's full `sha256:` value for `--document-sha256`. Repeated values for the same option must agree. If a value is empty, malformed or conflicts with another, Memory returns `UNAVAILABLE` and exit code 2 before opening the database or writing an export. Check the selected receipt and any options added by your script before retrying.
 
 Omit `--root` for local lexical lookup, an exact `--id`, a time cutoff, historical entries or an explicitly authorized local scope. For example, `memory query --db PATH --text "retention privacy"` searches the selected database directly.
 

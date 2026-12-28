@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 from pathlib import Path
-import re
 
 from .canonical import canonical_json, load_json_with_unique_members, stable_hash
 from .memory_contract import Access, MEMORY_KINDS, RELATIONS, now, when
@@ -19,6 +18,22 @@ def _time_option(values: list[str] | None) -> str | None:
     for value in values or ():
         selected = when(value)
     return selected
+
+
+def _pin_option(values: list[str] | None, *, document: bool = False) -> str | None:
+    """A repeated selection must identify the same input every time."""
+    if values is None:
+        return None
+    from .memory_sources import HEX
+
+    flag = "--document-sha256" if document else "--sha256"
+    prefix = "sha256:" if document else ""
+    if len(set(values)) != 1:
+        raise ValueError(f"Provide one consistent value for {flag}.")
+    value = values[0]
+    if not value.startswith(prefix) or not HEX.fullmatch(value[len(prefix):]):
+        raise ValueError(f"Provide {flag} as {prefix}<64 lowercase hex digits>.")
+    return value
 
 
 def _sync(args) -> dict:
@@ -121,7 +136,7 @@ def _verified_query(db, args, text: str, **options) -> dict:
     if args.identity is None:
         return _public_recall(db, text, mindset_index(args.root, expected=args.sha256), **options)
 
-    if not IDENTIFIER.fullmatch(text) or not re.fullmatch(r"sha256:[0-9a-f]{64}", args.document_sha256 or ""):
+    if not IDENTIFIER.fullmatch(text) or args.document_sha256 is None:
         raise ValueError("Provide the public catalog ID and its --document-sha256 sha256:<64 lowercase hex digits>.")
     if args.depth or args.relation or args.direction != "out":
         raise ValueError("Resolve one document without graph traversal, then use trace or impact separately.")
@@ -149,7 +164,7 @@ def _recall(args) -> dict:
         options = dict(limit=args.limit, depth=args.depth, direction=args.direction,
                        relations=tuple(args.relation), kind=args.kind, byte_budget=args.bytes)
         if args.memory_command == "query":
-            if args.sha256 is not None and (args.root is None or not args.sha256.strip()):
+            if args.sha256 is not None and args.root is None:
                 raise ValueError("Provide --root and a trusted discovery digest together.")
             if args.document_sha256 is not None and (args.root is None or args.identity is None):
                 raise ValueError("Use --document-sha256 with --root and --id together.")
@@ -237,6 +252,12 @@ def _run(args, emit) -> int:
     functions = {"sync": _sync, "query": _recall, "trace": _recall, "impact": _recall, "history": _recall,
                  "propose": _proposal, "review": _review, "public-catalog": _export, "bind-graphify": _export}
     try:
+        if args.memory_command in {"query", "sync", "bind-graphify"}:
+            # Keep the original parsed options available for retries.
+            args = argparse.Namespace(**vars(args))
+            args.sha256 = _pin_option(args.sha256)
+        if args.memory_command == "query":
+            args.document_sha256 = _pin_option(args.document_sha256, document=True)
         result = functions.get(args.memory_command, _maintenance)(args)
     except (OSError, sqlite3.Error):
         emit({"ok": False, "status": "UNAVAILABLE", "reason": "Memory storage or input is unavailable."}, args.pretty)
@@ -269,7 +290,7 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             else:
                 command.add_argument("--graphify", type=Path, required=True)
                 command.add_argument("--source-root", type=Path, required=True)
-                command.add_argument("--sha256", required=True, help="Trusted digest of the raw Graphify graph")
+                command.add_argument("--sha256", action="append", required=True, help="Trusted digest of the raw Graphify graph")
                 command.add_argument("--project", required=True)
             continue
         command.add_argument("--db", type=Path, required=True)
@@ -278,7 +299,7 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             source.add_argument("--root", type=Path, help="Verified compiled Mindset source root")
             source.add_argument("--genesis", type=Path, help="Sealed local Genesis ledger")
             source.add_argument("--graphify", type=Path, help="Pinned code-only Graphify proof envelope")
-            command.add_argument("--sha256")
+            command.add_argument("--sha256", action="append")
             command.add_argument("--project", help="Code projection scope name")
             command.add_argument("--effective-at", action="append")
         elif name in {"query", "trace", "impact"}:
@@ -287,8 +308,8 @@ def add_memory_commands(sub: argparse._SubParsersAction, emit) -> None:
             lookup.add_argument("--id", dest="identity", help="Stable identifier without lexical fallback")
             if name == "query":
                 command.add_argument("--root", type=Path, help="Verify public Mindset search or an exact catalog reference")
-                command.add_argument("--sha256", help="Trusted digest of discovery.json under --root")
-                command.add_argument("--document-sha256", help="Public catalog record's sha256 value for --root and --id")
+                command.add_argument("--sha256", action="append", help="Trusted digest of discovery.json under --root")
+                command.add_argument("--document-sha256", action="append", help="Public catalog record's sha256 value for --root and --id")
             elif name == "trace":
                 command.add_argument("--target", required=True, help="Exact destination ID for a path from an exact start ID")
             access(command)
