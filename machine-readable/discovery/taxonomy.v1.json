@@ -105,6 +105,20 @@
     {"id":"release","title":"Verification, CI and release evidence","aliases":["pruebas tests verificacion despliegue produccion ci release evidencias gates workflows"],"artifacts":["pol-verification-definition-of-done","std-testing-release-quality-baseline","pb-quality-release-review"]},
     {"id":"governance","title":"Governance, authority and knowledge promotion","aliases":["gobernanza autoridad aprendizaje conocimiento fuentes reglas"],"artifacts":["gov-handbook-governance","gov-source-authority","gov-knowledge-promotion","gov-document-lifecycle"]},
     {
+      "id":"memory-digest-options",
+      "title":"Comparing the Memory index and document options",
+      "single_request_except":{"text":"^(?:do not (?:change|modify) (?:the )?database|no (?:cambies|modifiques) la base de datos)[.!?]?$"},
+      "match_query":{"all":[
+        {"text":"--document-sha256"},
+        {"text":"--sha256"},
+        {"any":[
+          {"text":"^(?:(?:compare|(?:what(?: is|['’]s) the )?difference between|how (?:do i|to) choose between|when (?:do|should) i use|which(?: option| one)? (?:should i use|pins (?:an? |the )?(?:individual )?(?:record|document|index)|needs the prefix),?|what does|do|does|are|is|do i need both|can i use(?: the same (?:value|digest|hash) for)?)\\s+)?--(?:document-)?sha256\\s+(?:vs|versus|with|or|and(?: when(?: do i use)?)?|(?:do )?compared to|(?:take )?the same (?:value |digest )?as)\\s+--(?:document-)?sha256(?: (?:interchangeable|together|(?:take|use|need) the same (?:value|digest|hash)))?(?: in (?:melodiq )?memory)?[.?]?$"},
+          {"text":"^¿?(?:(?:compara|(?:cual es la )?diferencia entre|que diferencia hay entre|en que se diferencian|(?:cuando |como )?(?:uso|usar|se usan)|que cambia si uso|cual debo usar,?|puedo usar|se pueden intercambiar|es lo mismo|se usa (?:el mismo (?:valor|hash)|la misma huella) para)\\s+)?--(?:document-)?sha256\\s+(?:con|o|y(?: cuando(?: uso)?)?|que|en vez de)\\s+--(?:document-)?sha256(?: juntos)?(?: en (?:melodiq )?memory)?[.?]?$"}
+        ]}
+      ]},
+      "artifacts":["ref-melodiq-memory"]
+    },
+    {
       "id":"memory-time-cutoffs",
       "title":"Memory read cutoffs and source withdrawal dates",
       "single_request_except":{"text":"^(?:do not (?:change|modify) (?:the )?database|no (?:cambies|modifiques) la base de datos)[.!?]?$"},
