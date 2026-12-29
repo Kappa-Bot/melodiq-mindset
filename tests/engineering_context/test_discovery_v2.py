@@ -477,6 +477,41 @@ class DiscoveryRoutingTests(unittest.TestCase):
         self.assertEqual(search(index, "Estimate memory consumption for --sha256", limit=1)[0]["id"],
                          "pat-performance-budgeting")
 
+    def test_memory_digest_option_pairs_only_prioritize_direct_current_comparisons(self):
+        from automation.engineering_context.discovery import build_discovery, search
+
+        index = build_discovery(ROOT)
+        topic = "memory-digest-options"
+        previous = dict(index, topics=[t for t in index["topics"] if t["id"] != topic])
+        comparisons = (
+            "Do --sha256 and --document-sha256 take the same value?",
+            "¿Cuándo uso --sha256 y cuándo --document-sha256?",
+            "¿Se usa el mismo valor para --document-sha256 y --sha256?",
+            "What does --sha256 do compared to --document-sha256?",
+            "Which should I use, --sha256 or --document-sha256?",
+            "¿En qué se diferencian --document-sha256 y --sha256?",
+            "¿Qué cambia si uso --sha256 en vez de --document-sha256?",
+            "--document-sha256 vs --sha256",
+        )
+        for task in comparisons:
+            with self.subTest(task=task):
+                hit = search(index, task, limit=1)[0]
+                self.assertEqual((hit["id"], hit.get("matched_topic")), ("ref-melodiq-memory", topic))
+                self.assertNotIn("matched_rule", hit)
+                self.assertEqual(search(index, task, historical=True), search(previous, task, historical=True))
+
+        for task in (
+            "Compare --sha256 and --sha256", "Compare --document-sha256 and --document-sha256",
+            "Compare --sha256 and --document-sha256-extra", "Compare --sha256 and --document-sha256 in Memory Bank",
+            "Estimate memory consumption for --sha256", "Update the parser for --sha256 and --document-sha256",
+            "No compares --sha256 y --document-sha256", 'Translate "Compare --sha256 and --document-sha256"',
+            "Compare --sha256 and --document-sha256; check permissions",
+            "Revisa el aislamiento entre clínicas. Compara --document-sha256 y --sha256",
+            "Compare --sha256 and --document-sha256 but deploy the app",
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(search(index, task), search(previous, task))
+
     def test_memory_time_questions_find_the_local_reference(self):
         from automation.engineering_context.discovery import build_discovery, search
 
