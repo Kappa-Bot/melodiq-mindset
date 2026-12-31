@@ -3,7 +3,7 @@ id: pol-workspace-git-hygiene
 kind: policy
 status: active
 owner: engineering
-version: "0.27"
+version: "0.28"
 applies_to:
   - all-repositories
 sources:
@@ -38,7 +38,7 @@ sources:
   - src-git-244-core-whitespace
   - src-git-sparse-checkout-worktree-selection
   - src-git-sparse-index-file-inventory
-last_verified: 2026-11-30
+last_verified: 2026-12-31
 review_due: 2027-03-08
 ---
 
@@ -277,6 +277,16 @@ If a branch contains unique work, resolve that work first: integrate it, transfe
 Bot branches follow the same rule. A dependency-update branch is resolved by merge, deliberate rejection/closure or deletion; it is not exempt from lifecycle hygiene merely because automation created it.
 
 The goal is an understandable topology, not cosmetic cleanliness. Never force-delete, force-push or rewrite refs solely to make the branch list look conformant.
+
+### Owner-requested repository closeout
+
+Apply these checks whenever the owner authorizes a complete repository closeout, including a standing instruction for that repository. Honor it on subsequent handoffs without requiring repeated requests. An audit or a local-only task does not authorize remote writes. Keep the approved branch set and the destination of delivery explicit. An exception for one product does not change the default for other repositories.
+
+1. Account for all open issues and pull requests, local and remote refs, worktrees, stashes and uncommitted changes. Follow pagination and check read permissions. A failed or partial inventory leaves the count unknown.
+2. Resolve issues against their acceptance criteria and record the evidence. Review and integrate each outstanding change or document its verified disposition. Never close an item merely to clear the list.
+3. Commit the implementation and tests to the approved integration branch through the permitted route. Include sanitized evidence and deliverables accepted as durable repository artifacts. Use only an authorized destination for other deliverables and verify its receipt. Respect privacy, export and push restrictions. Check the remote commit and file contents against the tested candidate. A local commit, archive tag or unmerged PR alone cannot establish synchronization.
+4. If the owner prohibits GitHub Actions, verify locally and check every event a write can trigger before making it. Use only a verified route that avoids runs and respects required protections. Defer the affected write if no such route is available.
+5. Retire temporary branches and auxiliary worktrees after confirming ownership, inactivity and preservation of unique work. Keep the primary checkout. Re-read the remote and local inventories after the last write. Report unresolved items and their exact blockers wherever the requested end state cannot be verified.
 
 ## Worktrees
 

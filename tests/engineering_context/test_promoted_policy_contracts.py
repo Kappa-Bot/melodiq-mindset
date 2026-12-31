@@ -26,6 +26,33 @@ class PromotedPolicyContractTests(unittest.TestCase):
         self.assertIn("unexplained non-persistent remote branches", text)
         self.assertIn("unique work", text)
 
+    def test_owner_requested_repository_closeout_checks_actual_delivery(self):
+        text = self.read("policies/workspace-git-hygiene.md")
+        section = text.split("### Owner-requested repository closeout", 1)[-1].split("\n##", 1)[0]
+        self.assertIn("### Owner-requested repository closeout", text)
+        for requirement in (
+            "standing instruction for that repository",
+            "approved integration branch",
+            "sanitized evidence and deliverables",
+            "accepted as durable repository artifacts",
+            "privacy, export and push restrictions",
+            "remote commit and file contents",
+            "open issues and pull requests",
+            "A failed or partial inventory leaves the count unknown",
+            "acceptance criteria",
+            "Never close an item merely to clear the list",
+            "authorized destination for other deliverables and verify its receipt",
+            "Re-read the remote and local inventories after the last write",
+            "temporary branches and auxiliary worktrees",
+            "preservation of unique work",
+            "primary checkout",
+            "prohibits GitHub Actions",
+            "required protections",
+            "Defer the affected write",
+        ):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, section)
+
     def test_github_lifecycle_operationalizes_branch_inventory(self):
         text = self.read("playbooks/github-repository-lifecycle.md")
         self.assertIn("### Persistent branch closure gate", text)
