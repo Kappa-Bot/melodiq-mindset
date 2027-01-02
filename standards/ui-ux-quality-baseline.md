@@ -3,7 +3,7 @@ id: std-ui-ux-quality-baseline
 kind: standard
 status: active
 owner: engineering
-version: "0.37"
+version: "0.38"
 applies_to:
   - user-facing-web-surfaces
 sources:
@@ -128,6 +128,16 @@ For task-oriented surfaces:
 - empty visual volume MUST NOT push frequent work out of the practical viewport without purpose.
 
 A component exists to support understanding, navigation, input, comparison or action. Decorative containers SHOULD NOT proliferate solely to make the interface look "designed".
+
+### Repeated operational tasks
+
+Compare the first visit with the hundredth use of the same task. Keep the person, object, decision and current state together. Prefer a recognizable name, service and distinguishing context over a system key. Keep identifiers available when the task calls for exact lookup or disambiguation. Show one interface language per view and keep authored content intact.
+
+- Share one visible title between the page and its navigation when the active destination remains clear. Preserve heading semantics and restore orientation after scrolling, returning from help or opening a nested route.
+- Replace a repeated instruction with a control beside the affected item when the action is self-evident. Familiar icons need a stable accessible name and a way to discover their meaning on touch and keyboard. Keep explicit words where confusing two actions would change access, money, consent or safety.
+- Distinguish an empty collection from a filtered result, a pending read, denied access and a failed read. A compact indicator can disclose optional detail on focus, hover or tap. Verify dismissal, focus return and viewport placement. Keep the recovery action, consequential warnings and evidence of an unconfirmed change visible.
+- Prefer one reachable save action for a long editor. A persistent control must preserve the same validation, permission checks, in-flight lock and result as its original action. Check the first field, the last field, the virtual keyboard and the navigation dock for overlap, including at zoom.
+- Verify the same busy and empty cases before and after the change. Measure the actual hit target and the steps to completion. When publishing a visual guide, repeat the journey on the delivered interface with realistic synthetic data, retain enough navigation to locate the action and exclude live access links, recipient data and secrets.
 
 ### Task hierarchy for data and graphics
 
